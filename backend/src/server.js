@@ -38,10 +38,15 @@ app.get('/v1/health', (req, res) => res.json(healthPayload()));
 // ─── Security Middleware ──────────────────────────────────────────────────────
 app.use(helmet());
 app.use(compression());
+// The React Native app is not a browser, so CORS never applies to it. This is
+// here for anything that is — a web dashboard, or opening an API URL by hand.
+// Production allows only what CORS_ORIGINS names, so a forgotten hard-coded
+// host cannot quietly keep a stale deployment whitelisted.
+const corsOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',').map((o) => o.trim()).filter(Boolean);
+
 app.use(cors({
-  origin: process.env.NODE_ENV === 'production'
-    ? ['https://chaisto.onrender.com'] // Restrict in production
-    : '*',
+  origin: process.env.NODE_ENV === 'production' ? corsOrigins : '*',
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
