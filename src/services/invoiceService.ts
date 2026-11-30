@@ -91,10 +91,17 @@ export const invoiceService = {
   async print(invoice: Invoice): Promise<boolean> {
     const url = invoice.printUrl;
     if (!url) return false;
-    const canOpen = await Linking.canOpenURL(url);
-    if (!canOpen) return false;
-    await Linking.openURL(url);
-    return true;
+    try {
+      // Deliberately not gated on canOpenURL: on Android 11+ that reports
+      // false for any app the manifest has not declared in <queries>, and it
+      // has no way to report "a browser exists but I cannot see it". Asking
+      // the system to open the page and handling the refusal is the honest
+      // test of whether it can be opened.
+      await Linking.openURL(url);
+      return true;
+    } catch {
+      return false;
+    }
   },
 
   /**
