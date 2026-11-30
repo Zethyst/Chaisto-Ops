@@ -550,18 +550,27 @@ const s = StyleSheet.create({
     paddingHorizontal: SPACING.md, paddingVertical: SPACING.md,
     fontSize: FONT_SIZE.md, color: COLORS.black,
   },
-  chipScroll: { flexGrow: 0, marginTop: SPACING.md },
-  // alignItems matters: a horizontal ScrollView stretches its children to the
-  // tallest one by default, and a 999px radius on a stretched chip renders as
-  // an ellipse that crops the label. Centring lets each chip size to its text.
+  // The row must not be squeezed by whatever space is left over: measured on
+  // a 13 Pro the chips came out 25pt tall where padding alone accounts for 16,
+  // leaving the label about 9pt in a box that needs 16 — so every glyph was
+  // sliced through the middle. flexShrink pins the row's height, and the chip
+  // below carries a floor of its own.
+  chipScroll: { flexGrow: 0, flexShrink: 0, marginTop: SPACING.md },
+  // Centring stops the chips stretching to the tallest of them.
   chipRow: { paddingHorizontal: SPACING.lg, gap: SPACING.sm, alignItems: 'center' },
   chip: {
     paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm,
+    // 8 + 18 + 8 plus the border. A hard floor, so no parent can compress the
+    // label however the surrounding layout works out.
+    minHeight: 36, justifyContent: 'center',
     borderRadius: BORDER_RADIUS.full, backgroundColor: COLORS.white,
     borderWidth: 1, borderColor: COLORS.border,
   },
   chipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  chipText: { fontSize: FONT_SIZE.sm, color: COLORS.medium, fontWeight: '600' },
+  // An explicit lineHeight gives the glyphs a box that cannot collapse below
+  // them; without it the Text was free to be measured smaller than its own
+  // ascenders and descenders.
+  chipText: { fontSize: FONT_SIZE.sm, lineHeight: 18, color: COLORS.medium, fontWeight: '600' },
   chipTextActive: { color: COLORS.white },
 
   card: {
