@@ -25,7 +25,8 @@ router.get('/', authenticate, async (req, res) => {
   try {
     const expenses = await Expense.find(filter).sort({ date: -1, createdAt: -1 }).limit(200);
     res.json(expenses);
-  } catch {
+  } catch (err) {
+    console.error('[expenses] GET / failed', err.message);
     res.status(500).json({ error: 'Could not fetch expenses' });
   }
 });
@@ -111,7 +112,8 @@ router.delete('/:id', authenticate, async (req, res) => {
 
 
     res.json({ message: 'Deleted' });
-  } catch {
+  } catch (err) {
+    console.error('[expenses] DELETE /:id failed', err.message);
     res.status(500).json({ error: 'Could not delete expense' });
   }
 });

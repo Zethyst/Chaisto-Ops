@@ -16,7 +16,8 @@ router.get('/', authenticate, async (req, res) => {
   try {
     const employees = await Employee.find(filter).sort({ isActive: -1, name: 1 });
     res.json(employees);
-  } catch {
+  } catch (err) {
+    console.error('[employees] GET / failed', err.message);
     res.status(500).json({ error: 'Could not fetch the employee list' });
   }
 });
@@ -64,7 +65,8 @@ router.patch('/:id', authenticate, [
     const employee = await Employee.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
     res.json(employee);
-  } catch {
+  } catch (err) {
+    console.error('[employees] PATCH /:id failed', err.message);
     res.status(500).json({ error: 'Could not update this employee' });
   }
 });

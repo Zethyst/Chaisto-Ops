@@ -395,7 +395,8 @@ router.get('/:id/print', async (req, res) => {
       }
       try {
         require('jsonwebtoken').verify(header.split(' ')[1], process.env.JWT_SECRET);
-      } catch {
+      } catch (err) {
+        console.error('[invoices] GET /:id/print failed', err.message);
         return res.status(403).type('html').send('<h1>This link is not valid</h1>');
       }
     }
@@ -438,7 +439,8 @@ router.get('/:id', authenticate, async (req, res) => {
     const invoice = await Invoice.findById(req.params.id);
     if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
     res.json(withPrintUrl(req, invoice));
-  } catch {
+  } catch (err) {
+    console.error('[invoices] GET /:id failed', err.message);
     res.status(500).json({ error: 'Could not fetch the invoice' });
   }
 });

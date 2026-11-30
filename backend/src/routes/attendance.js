@@ -19,7 +19,8 @@ router.get('/', authenticate, async (req, res) => {
   try {
     const records = await Attendance.find(filter).sort({ date: -1 }).limit(300);
     res.json(records);
-  } catch {
+  } catch (err) {
+    console.error('[attendance] GET / failed', err.message);
     res.status(500).json({ error: 'Could not fetch attendance' });
   }
 });
@@ -109,7 +110,8 @@ router.patch('/:id', authenticate, async (req, res) => {
     );
     if (!record) return res.status(404).json({ error: 'Record not found' });
     res.json(record);
-  } catch {
+  } catch (err) {
+    console.error('[attendance] PATCH /:id failed', err.message);
     res.status(500).json({ error: 'Could not update attendance' });
   }
 });

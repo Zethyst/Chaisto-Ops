@@ -24,7 +24,8 @@ router.get('/', authenticate, async (req, res) => {
   try {
     const wastage = await Wastage.find(filter).sort({ date: -1 }).limit(100);
     res.json(wastage);
-  } catch {
+  } catch (err) {
+    console.error('[wastage] GET / failed', err.message);
     res.status(500).json({ error: 'Could not fetch wastage logs' });
   }
 });
@@ -67,7 +68,8 @@ router.patch('/:id/loss', authenticate, async (req, res) => {
     );
     if (!wastage) return res.status(404).json({ error: 'Wastage log not found' });
     res.json(wastage);
-  } catch {
+  } catch (err) {
+    console.error('[wastage] PATCH /:id/loss failed', err.message);
     res.status(500).json({ error: 'Could not update wastage' });
   }
 });

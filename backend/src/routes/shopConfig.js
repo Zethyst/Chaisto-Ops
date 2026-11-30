@@ -38,7 +38,8 @@ router.get('/:shopId', authenticate, async (req, res) => {
       }
     }
     res.json(config);
-  } catch {
+  } catch (err) {
+    console.error('[shopConfig] GET /:shopId failed', err.message);
     res.status(500).json({ error: 'Could not fetch shop config' });
   }
 });

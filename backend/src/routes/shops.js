@@ -15,7 +15,8 @@ router.get('/', authenticate, async (req, res) => {
       latitude: s.location?.latitude,
       longitude: s.location?.longitude,
     })));
-  } catch {
+  } catch (err) {
+    console.error('[shops] GET / failed', err.message);
     res.status(500).json({ error: 'Could not fetch shops' });
   }
 });

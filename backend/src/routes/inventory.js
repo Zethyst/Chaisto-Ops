@@ -11,7 +11,8 @@ router.get('/:shopId', authenticate, async (req, res) => {
   try {
     const items = await InventoryItem.find({ shopId: req.params.shopId }).sort({ name: 1 });
     res.json(items);
-  } catch {
+  } catch (err) {
+    console.error('[inventory] GET /:shopId failed', err.message);
     res.status(500).json({ error: 'Could not fetch inventory' });
   }
 });
@@ -29,7 +30,8 @@ router.post('/', authenticate, [
   try {
     const item = await InventoryItem.create({ ...req.body });
     res.status(201).json(item);
-  } catch {
+  } catch (err) {
+    console.error('[inventory] POST / failed', err.message);
     res.status(500).json({ error: 'Could not create inventory item' });
   }
 });
@@ -56,7 +58,8 @@ router.post('/:id/supply', authenticate, [
     });
 
     res.json(item);
-  } catch {
+  } catch (err) {
+    console.error('[inventory] POST /:id/supply failed', err.message);
     res.status(500).json({ error: 'Could not record supply' });
   }
 });
@@ -91,7 +94,8 @@ router.post('/:id/usage', authenticate, [
     }
 
     res.json(item);
-  } catch {
+  } catch (err) {
+    console.error('[inventory] POST /:id/usage failed', err.message);
     res.status(500).json({ error: 'Could not record usage' });
   }
 });
@@ -105,7 +109,8 @@ router.get('/:shopId/transactions', authenticate, async (req, res) => {
       .populate('itemId', 'name unit')
       .populate('createdBy', 'name');
     res.json(txns);
-  } catch {
+  } catch (err) {
+    console.error('[inventory] GET /:shopId/transactions failed', err.message);
     res.status(500).json({ error: 'Could not fetch transactions' });
   }
 });

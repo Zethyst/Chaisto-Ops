@@ -44,7 +44,8 @@ router.get('/', authenticate, async (req, res) => {
     ]);
 
     res.json({ notifications, unreadCount });
-  } catch {
+  } catch (err) {
+    console.error('[notifications] GET / failed', err.message);
     res.status(500).json({ error: 'Could not fetch notifications' });
   }
 });
@@ -54,7 +55,8 @@ router.patch('/read-all', authenticate, async (req, res) => {
   try {
     await Notification.updateMany({ userId: req.user._id, read: false }, { read: true });
     res.json({ success: true });
-  } catch {
+  } catch (err) {
+    console.error('[notifications] PATCH /read-all failed', err.message);
     res.status(500).json({ error: 'Could not update notifications' });
   }
 });
@@ -67,7 +69,8 @@ router.patch('/:id/read', authenticate, async (req, res) => {
       { read: true }
     );
     res.json({ success: true });
-  } catch {
+  } catch (err) {
+    console.error('[notifications] PATCH /:id/read failed', err.message);
     res.status(500).json({ error: 'Could not mark notification as read' });
   }
 });

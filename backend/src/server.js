@@ -1,6 +1,8 @@
 require('dotenv').config();
 const express = require('express');
 const mongoose = require('mongoose');
+// Side effect: every document serialises with `id` as well as `_id`.
+require('./models/serialisation');
 const helmet = require('helmet');
 const cors = require('cors');
 const morgan = require('morgan');

@@ -100,7 +100,8 @@ router.post('/change-password', authenticate, [
     user.password = newPassword;
     await user.save();
     res.json({ message: 'Password changed successfully' });
-  } catch {
+  } catch (err) {
+    console.error('[auth] POST /change-password failed', err.message);
     res.status(500).json({ error: 'Could not change password' });
   }
 });
@@ -121,7 +122,8 @@ router.patch('/profile', authenticate, [
   try {
     const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true });
     res.json(user.toSafeObject());
-  } catch {
+  } catch (err) {
+    console.error('[auth] PATCH /profile failed', err.message);
     res.status(500).json({ error: 'Could not update the profile' });
   }
 });
@@ -135,7 +137,8 @@ router.patch('/fcm-token', authenticate, [
   try {
     await User.findByIdAndUpdate(req.user._id, { fcmToken: req.body.fcmToken });
     res.json({ success: true });
-  } catch {
+  } catch (err) {
+    console.error('[auth] PATCH /fcm-token failed', err.message);
     res.status(500).json({ error: 'Could not update FCM token' });
   }
 });
