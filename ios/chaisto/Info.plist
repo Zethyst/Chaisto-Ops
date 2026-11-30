@@ -51,6 +51,28 @@
 	<array>
 		<string>remote-notification</string>
 	</array>
+	<!-- Required from the iOS 26 SDK onward. Without it the runtime kills the
+	     app at launch with _UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption.
+	     React Native 0.73 still drives the window from UIApplicationDelegate, so
+	     this declares scene support without naming a scene delegate: UIKit then
+	     makes the default scene and AppDelegate keeps working as before. -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>SceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIRequiredDeviceCapabilities</key>

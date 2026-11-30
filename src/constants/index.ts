@@ -131,7 +131,7 @@ const DEV_API_PORT = 8000;
  *
  * Simulators/emulators ignore this automatically: Android emulator → `10.0.2.2`, iOS Simulator → `localhost`.
  */
-export const DEV_API_LAN_HOST = '192.168.1.3';
+export const DEV_API_LAN_HOST = '192.168.29.61';
 
 function resolveDevApiBaseUrl(): string {
   const path = `/v1`;
