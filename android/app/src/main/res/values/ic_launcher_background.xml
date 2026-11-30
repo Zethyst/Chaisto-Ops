@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Brand amber, matching COLORS.primary in src/constants/index.ts -->
-    <color name="ic_launcher_background">#C17B2F</color>
+    <!-- The soft grey field the hammer stands on in scripts/generate_icons.py.
+         Sits between that icon's gradient stops so the adaptive foreground
+         blends into it instead of landing on a contrasting plate. -->
+    <color name="ic_launcher_background">#DCE2E7</color>
 </resources>
