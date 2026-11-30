@@ -318,7 +318,7 @@ export default function SettingsScreen({ navigation }: any) {
         <View style={[styles.row, styles.rowDisabled]}>
           <View style={styles.rowLeft}>
             <Text style={styles.rowIcon}>📍</Text>
-            <Text style={styles.rowLabel}>Katra, Prayagraj</Text>
+            <Text style={styles.rowLabel}>14 Old, Katra, Prayagraj - 211002</Text>
           </View>
         </View>
       </View>

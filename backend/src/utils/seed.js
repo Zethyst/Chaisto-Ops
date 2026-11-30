@@ -18,7 +18,7 @@ async function seed() {
       location: {
         latitude: 25.4673,
         longitude: 81.8457,
-        address: 'Katra, Prayagraj, UP 211001',
+        address: '14 Old, Katra, Prayagraj - 211002',
       },
     });
     console.log('✅ Shop created:', shop.name);

@@ -18,7 +18,7 @@ const router = express.Router();
 
 const BRAND = {
   name: 'Shree Ram Hardware',
-  addressLine: 'Katra, Prayagraj, Uttar Pradesh',
+  addressLine: '14 Old, Katra, Prayagraj - 211002',
   stateCode: '09',
 };
 

@@ -14,7 +14,7 @@ export const BRAND = {
   shortName: 'Shree Ram',
   tagline: 'Hardware · Sanitary · Electricals',
   /** Printed under the shop name on invoices. */
-  addressLine: 'Katra, Prayagraj, Uttar Pradesh',
+  addressLine: '14 Old, Katra, Prayagraj - 211002',
   phone: '',
   gstin: '',
   /** Two-digit GST state code — 09 is Uttar Pradesh. Decides CGST+SGST vs IGST. */
