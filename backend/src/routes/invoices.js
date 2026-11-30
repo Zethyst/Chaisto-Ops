@@ -6,6 +6,8 @@ const Invoice = require('../models/Invoice');
 const InvoiceCounter = require('../models/InvoiceCounter');
 const ShopConfig = require('../models/ShopConfig');
 const { Shop, InventoryItem, InventoryTransaction } = require('../models/Shop');
+const notificationService = require('../services/notificationService');
+const { crossedLowStock } = require('../utils/stock');
 const { authenticate } = require('../middleware/auth');
 const {
   computeInvoiceTotals, isInterState, settlePayment,
@@ -56,9 +58,12 @@ async function drawDownStock(invoice, { reverse = false } = {}) {
   if (!racks.length) return;
 
   const bySku = new Map(racks.map((r) => [r.sku, r]));
+  const wentLow = [];
+
   for (const line of invoice.items) {
     const rack = bySku.get(line.sku);
     if (!rack) continue;
+    const before = rack.currentStock;
     const delta = reverse ? Number(line.qty) : -Number(line.qty);
     rack.currentStock = Math.max(0, round2(rack.currentStock + delta));
     rack.lastUpdated = new Date();
@@ -71,6 +76,23 @@ async function drawDownStock(invoice, { reverse = false } = {}) {
       invoiceId: invoice._id,
       notes: `${reverse ? 'Cancelled' : 'Sold on'} invoice ${invoice.invoiceNo}`,
     });
+
+    // Putting stock back on the rack is never news.
+    if (!reverse && crossedLowStock({
+      before, after: rack.currentStock, minThreshold: rack.minThreshold,
+    })) {
+      wentLow.push(rack);
+    }
+  }
+
+  // Alerts go out after every rack is written, and one failing to send must
+  // not cost the shop the stock movement that is already saved.
+  for (const rack of wentLow) {
+    try {
+      await notificationService.notifyLowStock(rack.name, rack.currentStock, rack.unit);
+    } catch (err) {
+      console.error('[invoices] low-stock alert failed', rack.sku, err.message);
+    }
   }
 }
 
