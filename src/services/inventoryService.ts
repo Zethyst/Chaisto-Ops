@@ -14,13 +14,13 @@ export interface InventoryTransaction {
 }
 
 export const inventoryService = {
-  async getItems(stallId: string): Promise<InventoryItem[]> {
-    const response = await api.get(`/inventory/${stallId}`);
+  async getItems(shopId: string): Promise<InventoryItem[]> {
+    const response = await api.get(`/inventory/${shopId}`);
     return response.data;
   },
 
   async createItem(data: {
-    stallId: string;
+    shopId: string;
     name: string;
     unit: string;
     minThreshold: number;
@@ -40,8 +40,8 @@ export const inventoryService = {
     return response.data;
   },
 
-  async getTransactions(stallId: string): Promise<InventoryTransaction[]> {
-    const response = await api.get(`/inventory/${stallId}/transactions`);
+  async getTransactions(shopId: string): Promise<InventoryTransaction[]> {
+    const response = await api.get(`/inventory/${shopId}/transactions`);
     return response.data;
   },
 };

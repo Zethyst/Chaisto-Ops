@@ -4,7 +4,7 @@
  * `new Date().toISOString().split('T')[0]` looks like "today" but is the date
  * in UTC. East of Greenwich that is yesterday for the first hours of the day —
  * in IST (+05:30), anything logged before 05:30 was being stamped with the
- * previous day. A chai stall closing out at 2 AM hit this every night.
+ * previous day. A shop closing out late in the evening hit this every night.
  *
  * These format from local calendar fields instead, so the date always matches
  * the day the user is actually having.

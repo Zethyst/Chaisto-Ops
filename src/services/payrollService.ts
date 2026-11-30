@@ -4,18 +4,14 @@ import { PayrollSummary } from '../types';
 const api = createApiClient();
 
 export const payrollService = {
-  async getMyPayroll(month: string): Promise<PayrollSummary> {
-    const response = await api.get('/payroll/me', { params: { month } });
-    return response.data;
-  },
-
-  async getAllPayroll(params: { month: string; stallId?: string }): Promise<PayrollSummary[]> {
+  /**
+   * The month's pay for every employee on the register.
+   *
+   * Salary is set on the employee record, not here — see `employeeService`.
+   * What this endpoint adds is the attendance deduction.
+   */
+  async getPayroll(params: { month: string; shopId?: string }): Promise<PayrollSummary[]> {
     const response = await api.get('/payroll', { params });
     return response.data ?? [];
-  },
-
-  async setSalary(userId: string, monthlySalary: number): Promise<{ id: string; name: string; monthlySalary: number }> {
-    const response = await api.patch(`/payroll/salary/${userId}`, { monthlySalary });
-    return response.data;
   },
 };

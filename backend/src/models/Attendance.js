@@ -1,9 +1,10 @@
 const mongoose = require('mongoose');
 
 const attendanceSchema = new mongoose.Schema({
-  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  userName: { type: String, required: true },
-  stallId: { type: mongoose.Schema.Types.ObjectId, ref: 'Stall', required: true },
+  // An employee, not a login — the shop signs in with one shared account.
+  employeeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', required: true },
+  employeeName: { type: String, required: true },
+  shopId: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop', required: true },
   date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
   status: {
     type: String,
@@ -16,11 +17,9 @@ const attendanceSchema = new mongoose.Schema({
     default: null,
   },
   notes: { type: String, trim: true, maxlength: 200 },
-  markedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  markedByName: { type: String, required: true },
 }, { timestamps: true });
 
-attendanceSchema.index({ userId: 1, date: 1 }, { unique: true });
-attendanceSchema.index({ stallId: 1, date: 1 });
+attendanceSchema.index({ employeeId: 1, date: 1 }, { unique: true });
+attendanceSchema.index({ shopId: 1, date: 1 });
 
 module.exports = mongoose.model('Attendance', attendanceSchema);

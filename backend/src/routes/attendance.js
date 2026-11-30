@@ -1,26 +1,19 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const { body, validationResult } = require('express-validator');
 const Attendance = require('../models/Attendance');
-const AuditLog = require('../models/AuditLog');
-const { allRoles, adminOrModerator } = require('../middleware/auth');
+const Employee = require('../models/Employee');
+const { authenticate } = require('../middleware/auth');
 
 const router = express.Router();
 
 // GET /v1/attendance — list attendance records
-router.get('/', ...allRoles, async (req, res) => {
-  const { stallId, userId, month } = req.query;
+router.get('/', authenticate, async (req, res) => {
+  const { shopId, employeeId, month } = req.query;
   const filter = {};
-
-  if (req.user.role === 'staff') {
-    filter.userId = req.user._id;
-  } else {
-    if (stallId) filter.stallId = stallId;
-    if (userId) filter.userId = userId;
-  }
-
-  if (month) {
-    filter.date = { $gte: `${month}-01`, $lte: `${month}-31` };
-  }
+  if (shopId) filter.shopId = shopId;
+  if (employeeId) filter.employeeId = employeeId;
+  if (month) filter.date = { $gte: `${month}-01`, $lte: `${month}-31` };
 
   try {
     const records = await Attendance.find(filter).sort({ date: -1 }).limit(300);
@@ -30,21 +23,22 @@ router.get('/', ...allRoles, async (req, res) => {
   }
 });
 
-// GET /v1/attendance/summary — monthly summary per staff (admin/mod)
-router.get('/summary', ...adminOrModerator, async (req, res) => {
-  const { stallId, month } = req.query;
+// GET /v1/attendance/summary — the month, per employee
+router.get('/summary', authenticate, async (req, res) => {
+  const { shopId, month } = req.query;
   if (!month) return res.status(400).json({ error: 'month (YYYY-MM) required' });
 
   const filter = { date: { $gte: `${month}-01`, $lte: `${month}-31` } };
-  if (stallId) filter.stallId = require('mongoose').Types.ObjectId(stallId);
+  // Mongoose 8 refuses ObjectId without `new`
+  if (shopId) filter.shopId = new mongoose.Types.ObjectId(String(shopId));
 
   try {
     const summary = await Attendance.aggregate([
       { $match: filter },
       {
         $group: {
-          _id: '$userId',
-          userName: { $first: '$userName' },
+          _id: '$employeeId',
+          employeeName: { $first: '$employeeName' },
           present: { $sum: { $cond: [{ $eq: ['$status', 'present'] }, 1, 0] } },
           absent: { $sum: { $cond: [{ $eq: ['$status', 'absent'] }, 1, 0] } },
           halfday: { $sum: { $cond: [{ $eq: ['$status', 'halfday'] }, 1, 0] } },
@@ -52,19 +46,18 @@ router.get('/summary', ...adminOrModerator, async (req, res) => {
           total: { $sum: 1 },
         },
       },
-      { $sort: { userName: 1 } },
+      { $sort: { employeeName: 1 } },
     ]);
     res.json(summary);
   } catch (err) {
+    console.error('[attendance] summary failed', err);
     res.status(500).json({ error: 'Could not fetch attendance summary' });
   }
 });
 
-// POST /v1/attendance — mark attendance (admin/mod only)
-router.post('/', ...adminOrModerator, [
-  body('userId').notEmpty().withMessage('Staff member is required'),
-  body('userName').notEmpty().withMessage('Staff name is required'),
-  body('stallId').notEmpty().withMessage('This staff member has no stall assigned'),
+// POST /v1/attendance — mark attendance
+router.post('/', authenticate, [
+  body('employeeId').notEmpty().withMessage('Pick an employee'),
   body('date').matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be YYYY-MM-DD'),
   body('status').isIn(['present', 'absent', 'halfday', 'leave']).withMessage('Pick a valid status'),
 ], async (req, res) => {
@@ -78,40 +71,40 @@ router.post('/', ...adminOrModerator, [
   }
 
   try {
-    const record = await Attendance.findOneAndUpdate(
-      { userId: req.body.userId, date: req.body.date },
-      {
-        ...req.body,
-        markedBy: req.user._id,
-        markedByName: req.user.name,
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+    // The name is stamped on the record from the register rather than taken
+    // from the request, so a renamed employee cannot leave the two disagreeing.
+    const employee = await Employee.findById(req.body.employeeId);
+    if (!employee) return res.status(404).json({ error: 'Employee not found' });
 
-    await AuditLog.create({
-      actorId: req.user._id,
-      actorName: req.user.name,
-      actorRole: req.user.role,
-      action: 'attendance_marked',
-      entity: 'Attendance',
-      entityId: record._id.toString(),
-      details: { userId: req.body.userId, userName: req.body.userName, date: req.body.date, status: req.body.status },
-      ip: req.ip,
-    });
+    const record = await Attendance.findOneAndUpdate(
+      { employeeId: employee._id, date: req.body.date },
+      {
+        employeeId: employee._id,
+        employeeName: employee.name,
+        shopId: employee.shopId || req.user.shopId,
+        date: req.body.date,
+        status: req.body.status,
+        leaveType: req.body.leaveType ?? null,
+        notes: req.body.notes,
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    );
 
     res.status(201).json(record);
   } catch (err) {
+    console.error('[attendance] mark failed', err);
     res.status(500).json({ error: 'Could not mark attendance' });
   }
 });
 
-// PATCH /v1/attendance/:id — update attendance
-router.patch('/:id', ...adminOrModerator, async (req, res) => {
+// PATCH /v1/attendance/:id — correct a record
+router.patch('/:id', authenticate, async (req, res) => {
+  const { status, leaveType, notes } = req.body;
   try {
     const record = await Attendance.findByIdAndUpdate(
       req.params.id,
-      { ...req.body, markedBy: req.user._id, markedByName: req.user.name },
-      { new: true }
+      { ...(status && { status }), leaveType: leaveType ?? null, ...(notes !== undefined && { notes }) },
+      { new: true },
     );
     if (!record) return res.status(404).json({ error: 'Record not found' });
     res.json(record);

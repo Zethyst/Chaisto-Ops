@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Image, StyleSheet } from 'react-native';
-import { COLORS } from '../constants';
+import { BRAND, COLORS } from '../constants';
 
 export type BrandedLogoMarkProps = {
   /** Total width/height of the circular mark including the ring stroke */
@@ -38,11 +38,11 @@ export default function BrandedLogoMark({ size = 96 }: BrandedLogoMarkProps) {
         ]}
       >
         <Image
-          source={require('../assets/app_icon.jpg')}
+          source={require('../assets/app_icon.png')}
           style={styles.image}
           resizeMode="cover"
           accessibilityRole="image"
-          accessibilityLabel="Chaisto"
+          accessibilityLabel={BRAND.name}
         />
       </View>
     </View>

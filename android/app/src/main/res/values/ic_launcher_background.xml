@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand amber, matching COLORS.primary in src/constants/index.ts -->
+    <color name="ic_launcher_background">#C17B2F</color>
+</resources>

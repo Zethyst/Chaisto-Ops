@@ -2,6 +2,9 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
 // ─── Verify JWT ───────────────────────────────────────────────────────────────
+//
+// The shop has one account and everyone who signs in has the same access, so
+// there is nothing to authorise beyond "is this a real, enabled session".
 const authenticate = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
@@ -12,20 +15,11 @@ const authenticate = async (req, res, next) => {
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
+    // Loaded fresh on every request, so disabling the account takes effect at
+    // once rather than whenever the token happens to expire.
     const user = await User.findById(decoded.userId).select('-password -loginAttempts -lockUntil');
     if (!user) return res.status(401).json({ error: 'User not found' });
-    if (!user.isActive) return res.status(403).json({ error: 'Account disabled. Contact admin.' });
-
-    // Staff: enforce device binding
-    if (user.role === 'staff' && user.deviceId) {
-      const incomingDeviceId = req.headers['x-device-id'];
-      if (incomingDeviceId && incomingDeviceId !== user.deviceId) {
-        return res.status(403).json({
-          error: 'Device mismatch. This account is bound to another device.',
-          code: 'DEVICE_MISMATCH',
-        });
-      }
-    }
+    if (!user.isActive) return res.status(403).json({ error: 'This account has been disabled.' });
 
     req.user = user;
     next();
@@ -37,41 +31,4 @@ const authenticate = async (req, res, next) => {
   }
 };
 
-// ─── Role-Based Access Control ────────────────────────────────────────────────
-const authorize = (...roles) => (req, res, next) => {
-  if (!roles.includes(req.user.role)) {
-    return res.status(403).json({
-      error: `Access denied. Required role: ${roles.join(' or ')}`,
-      yourRole: req.user.role,
-    });
-  }
-  next();
-};
-
-// Convenience middleware combinations
-const adminOnly = [authenticate, authorize('admin')];
-const adminOrModerator = [authenticate, authorize('admin', 'moderator')];
-const allRoles = [authenticate, authorize('admin', 'moderator', 'staff')];
-
-// ─── Staff can only access their own stall's data ─────────────────────────────
-const stallAccess = async (req, res, next) => {
-  const { stallId } = req.params;
-  if (req.user.role === 'staff' && req.user.stallId?.toString() !== stallId) {
-    return res.status(403).json({ error: 'You can only access your own stall data' });
-  }
-  next();
-};
-
-// ─── Staff cannot edit past-submitted reports ─────────────────────────────────
-const noEditLock = async (req, res, next) => {
-  const Report = require('../models/Report');
-  const report = await Report.findById(req.params.id);
-  if (!report) return res.status(404).json({ error: 'Report not found' });
-  if (req.user.role === 'staff' && report.status !== 'draft') {
-    return res.status(403).json({ error: 'Submitted reports cannot be edited' });
-  }
-  req.report = report;
-  next();
-};
-
-module.exports = { authenticate, authorize, adminOnly, adminOrModerator, allRoles, stallAccess, noEditLock };
+module.exports = { authenticate };

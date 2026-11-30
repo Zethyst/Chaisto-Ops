@@ -4,13 +4,13 @@ import { Expense } from '../types';
 const api = createApiClient();
 
 export const expenseService = {
-  async getExpenses(params: { stallId?: string; month?: string }): Promise<Expense[]> {
+  async getExpenses(params: { shopId?: string; month?: string }): Promise<Expense[]> {
     const response = await api.get('/expenses', { params });
     return response.data ?? [];
   },
 
   async logExpense(data: {
-    stallId: string;
+    shopId: string;
     category: Expense['category'];
     amount: number;
     description?: string;
@@ -21,7 +21,7 @@ export const expenseService = {
   },
 
   /**
-   * Admin/moderator corrects a logged expense. Who logged it and which stall it
+   * Admin/moderator corrects a logged expense. Who logged it and which shop it
    * belongs to stay fixed; the server records what each figure was before.
    */
   async updateExpense(id: string, data: {

@@ -1,12 +1,13 @@
 const https = require('https');
 const express = require('express');
-const Report = require('../models/Report');
-const { adminOrModerator } = require('../middleware/auth');
+const mongoose = require('mongoose');
+const Invoice = require('../models/Invoice');
+const { authenticate } = require('../middleware/auth');
 
 const router = express.Router();
 
 // ─── OpenAI API helper ────────────────────────────────────────────────────────
-function callOpenAI(userPrompt, systemPrompt = 'You are a helpful chai stall business advisor.', maxTokens = 300) {
+function callOpenAI(userPrompt, systemPrompt = 'You are a helpful hardware shop business advisor.', maxTokens = 300) {
   return new Promise((resolve, reject) => {
     const key = process.env.OPENAI_API_KEY;
     if (!key) return reject(new Error('OPENAI_API_KEY not configured'));
@@ -54,41 +55,59 @@ function callOpenAI(userPrompt, systemPrompt = 'You are a helpful chai stall bus
 }
 
 // ─── POST /v1/ai/daily-tip ────────────────────────────────────────────────────
-// Returns a contextual tip based on yesterday's report data for the stall.
-router.post('/daily-tip', ...adminOrModerator, async (req, res) => {
+// A tip drawn from yesterday's bills.
+router.post('/daily-tip', authenticate, async (req, res) => {
   try {
-    const { stallId } = req.body;
+    const { shopId } = req.body;
 
-    // Get yesterday's date in YYYY-MM-DD
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
     const dateStr = yesterday.toISOString().split('T')[0];
 
-    const filter = { date: dateStr };
-    if (stallId) filter.stallId = stallId;
-    const reports = await Report.find(filter).lean();
+    const match = { date: dateStr, status: { $ne: 'cancelled' } };
+    if (shopId) match.shopId = new mongoose.Types.ObjectId(String(shopId));
 
-    if (!reports.length) {
-      return res.json({ tip: 'No report data from yesterday yet. Ensure staff submit their daily reports on time.' });
+    const [totals] = await Invoice.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: null,
+          count: { $sum: 1 },
+          billed: { $sum: '$grandTotal' },
+          discount: { $sum: '$discountTotal' },
+          cash: { $sum: '$payment.cash' },
+          upi: { $sum: '$payment.upi' },
+          credit: { $sum: '$payment.credit' },
+          outstanding: { $sum: '$balanceDue' },
+        },
+      },
+    ]);
+
+    if (!totals) {
+      return res.json({ tip: 'No bills were raised yesterday, so there is nothing to go on yet.' });
     }
 
-    const totalCups = reports.reduce((s, r) => s + (r.computed?.totalRevenue ? (r.sales?.regularCups || 0) + (r.sales?.specialCups || 0) + (r.sales?.kulhadCups || 0) : 0), 0);
-    const totalRevenue = reports.reduce((s, r) => s + (r.computed?.totalRevenue || 0), 0);
-    const milkUsed = reports.reduce((s, r) => s + (r.computed?.milkUsed || 0), 0);
-    const upiTotal = reports.reduce((s, r) => s + (r.payments?.upi || 0), 0);
-    const upiPct = totalRevenue > 0 ? Math.round((upiTotal / totalRevenue) * 100) : 0;
-    const allFlags = reports.flatMap(r => (r.flags || []).map(f => f.message));
+    const movers = await Invoice.aggregate([
+      { $match: match },
+      { $unwind: '$items' },
+      { $group: { _id: '$items.sku', name: { $first: '$items.name' }, revenue: { $sum: '$items.lineTotal' } } },
+      { $sort: { revenue: -1 } },
+      { $limit: 5 },
+    ]);
 
-    const prompt = `Yesterday's chai stall report for ${dateStr}:
-- Cups sold: ${totalCups}
-- Revenue: ₹${Math.round(totalRevenue)}
-- Milk used: ${milkUsed.toFixed(1)} litres
-- UPI ratio: ${upiPct}% of payments
-- Flags raised: ${allFlags.length > 0 ? allFlags.join('; ') : 'None'}
+    const upiPct = totals.billed > 0 ? Math.round((totals.upi / totals.billed) * 100) : 0;
 
-Write ONE specific, actionable tip for the stall owner in 1-2 sentences. Use the actual numbers. If flags exist, address them directly.`;
+    const prompt = `Yesterday at a hardware shop (${dateStr}):
+- Bills raised: ${totals.count}
+- Billed: ₹${Math.round(totals.billed)} (average ₹${Math.round(totals.billed / Math.max(totals.count, 1))} a bill)
+- Discounts given: ₹${Math.round(totals.discount)}
+- Paid: ₹${Math.round(totals.cash)} cash, ₹${Math.round(totals.upi)} UPI (${upiPct}%)
+- Went out on udhaar: ₹${Math.round(totals.credit)}, with ₹${Math.round(totals.outstanding)} still outstanding
+- Biggest earners: ${movers.map((m) => `${m.name} ₹${Math.round(m.revenue)}`).join(', ') || 'none'}
 
-    const tip = await callOpenAI(prompt, 'You are a concise chai stall business advisor. Give practical, specific tips based on real data.');
+Write ONE specific, actionable tip for the shop owner in 1-2 sentences. Use the actual numbers.`;
+
+    const tip = await callOpenAI(prompt, 'You are a concise hardware shop business advisor. Give practical, specific tips based on real data.');
     res.json({ tip });
   } catch (err) {
     console.error('[AI daily-tip]', err.message);
@@ -96,77 +115,71 @@ Write ONE specific, actionable tip for the stall owner in 1-2 sentences. Use the
   }
 });
 
-// ─── POST /v1/ai/flag-narrative ───────────────────────────────────────────────
-// Returns a narrative explanation of why a report was flagged.
-router.post('/flag-narrative', ...adminOrModerator, async (req, res) => {
-  try {
-    const { reportId } = req.body;
-    if (!reportId) return res.status(400).json({ error: 'reportId required' });
-
-    const report = await Report.findById(reportId).lean();
-    if (!report) return res.status(404).json({ error: 'Report not found' });
-    if (!report.flags?.length) return res.json({ narrative: 'No suspicion flags found on this report.' });
-
-    const cups = (report.sales?.regularCups || 0) + (report.sales?.specialCups || 0) + (report.sales?.kulhadCups || 0);
-    const revenue = (report.payments?.upi || 0) + (report.payments?.cash || 0);
-    const upiPct = revenue > 0 ? Math.round(((report.payments?.upi || 0) / revenue) * 100) : 0;
-    const flagList = report.flags.map(f => `• [${f.severity.toUpperCase()}] ${f.message}`).join('\n');
-
-    const prompt = `Analyze these suspicion flags from a chai stall daily report:
-
-Staff: ${report.staffName || 'Unknown'}
-Date: ${report.date}
-Cups sold: ${cups}
-Total collected: ₹${revenue} (UPI: ${upiPct}%)
-Expected cups from milk: ${Math.round(report.computed?.expectedCupsFromMilk || 0)}
-
-Flags:
-${flagList}
-
-Write a 2-3 sentence analysis explaining what the data suggests and what the admin should investigate. Be factual and neutral.`;
-
-    const narrative = await callOpenAI(prompt, 'You are a chai stall fraud analyst. Be concise, factual, and neutral. Do not make accusations — describe what the data suggests.');
-    res.json({ narrative });
-  } catch (err) {
-    console.error('[AI flag-narrative]', err.message);
-    res.status(500).json({ error: err.message });
-  }
-});
-
 // ─── POST /v1/ai/inventory-alert ─────────────────────────────────────────────
-// Returns milk inventory recommendation based on recent usage patterns.
-router.post('/inventory-alert', ...adminOrModerator, async (req, res) => {
+// Says what to reorder, from the racks running low and what has been selling.
+router.post('/inventory-alert', authenticate, async (req, res) => {
   try {
-    const { stallId } = req.body;
+    const { shopId } = req.body;
+    const { InventoryItem } = require('../models/Shop');
+    const Invoice = require('../models/Invoice');
+
+    const rackFilter = {};
+    if (shopId) rackFilter.shopId = new mongoose.Types.ObjectId(String(shopId));
+
+    const racks = await InventoryItem.find(rackFilter).lean();
+    // A rack is low when it is at or under the threshold the admin set for it.
+    const low = racks
+      .filter((r) => r.currentStock <= (r.minThreshold || 0))
+      .sort((a, b) => (a.currentStock - a.minThreshold) - (b.currentStock - b.minThreshold))
+      .slice(0, 12);
 
     const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - 7);
-    const filter = { submittedAt: { $gte: cutoff } };
-    if (stallId) filter.stallId = stallId;
+    cutoff.setDate(cutoff.getDate() - 14);
+    const cutoffDate = cutoff.toISOString().split('T')[0];
+    const saleMatch = { date: { $gte: cutoffDate }, status: { $ne: 'cancelled' } };
+    if (shopId) saleMatch.shopId = new mongoose.Types.ObjectId(String(shopId));
 
-    const reports = await Report.find(filter).sort({ date: -1 }).lean();
-    if (!reports.length) {
-      return res.json({ alert: 'Not enough report data yet to generate inventory alerts.', milkPacketsNeeded: 0 });
+    const movers = await Invoice.aggregate([
+      { $match: saleMatch },
+      { $unwind: '$items' },
+      { $group: { _id: '$items.sku', name: { $first: '$items.name' }, qty: { $sum: '$items.qty' } } },
+      { $sort: { qty: -1 } },
+      { $limit: 8 },
+    ]);
+
+    if (!low.length && !movers.length) {
+      return res.json({
+        alert: 'Nothing is running low and no sales are recorded yet, so there is nothing to reorder.',
+        lowStockCount: 0,
+        lowStockItems: [],
+      });
     }
 
-    const totalMilkUsed = reports.reduce((s, r) => s + (r.computed?.milkUsed || 0), 0);
-    const avgMilkPerDay = totalMilkUsed / Math.max(reports.length, 1);
-    const avgPacketsPerDay = avgMilkPerDay / 0.5; // 500ml per packet
+    const lowLines = low.length
+      ? low.map((r) => `- ${r.name} (${r.sku || 'no SKU'}): ${r.currentStock} ${r.unit} left, reorder level ${r.minThreshold}`).join('\n')
+      : '- Nothing below its reorder level';
+    const moverLines = movers.length
+      ? movers.map((m) => `- ${m.name}: ${Math.round(m.qty)} sold in 14 days`).join('\n')
+      : '- No sales recorded';
 
-    const latestReport = reports[0];
-    const closingMilkLitres = latestReport.closingStock?.milk || 0;
-    const closingPacketsEquivalent = closingMilkLitres / 0.5;
-    const packetsNeeded = Math.max(0, Math.ceil(avgPacketsPerDay - closingPacketsEquivalent));
+    const prompt = `Hardware shop stock position.
 
-    const prompt = `Chai stall inventory data:
-- Average milk used per day (last 7 days): ${avgMilkPerDay.toFixed(2)} litres (= ${avgPacketsPerDay.toFixed(1)} packets of 500ml each)
-- Current closing stock: ${closingMilkLitres} litres (= ${closingPacketsEquivalent.toFixed(1)} packets)
-- Packets needed for tomorrow: ${packetsNeeded}
+Running low:
+${lowLines}
 
-Write ONE sentence telling the stall owner exactly how many milk packets to buy tomorrow and why. Be specific with numbers.`;
+Selling fastest (last 14 days):
+${moverLines}
 
-    const alert = await callOpenAI(prompt, 'You are a chai stall inventory manager. Give a single, specific, actionable sentence.');
-    res.json({ alert, milkPacketsNeeded: packetsNeeded, avgPacketsPerDay: parseFloat(avgPacketsPerDay.toFixed(1)) });
+Write ONE or TWO sentences telling the shop owner exactly what to reorder first and why. Name the actual items and quantities.`;
+
+    const alert = await callOpenAI(prompt, 'You are a hardware shop stock controller. Give a single, specific, actionable recommendation.');
+    res.json({
+      alert,
+      lowStockCount: low.length,
+      lowStockItems: low.slice(0, 5).map((r) => ({
+        sku: r.sku, name: r.name, currentStock: r.currentStock, unit: r.unit,
+      })),
+    });
   } catch (err) {
     console.error('[AI inventory-alert]', err.message);
     res.status(500).json({ error: err.message });
@@ -175,58 +188,57 @@ Write ONE sentence telling the stall owner exactly how many milk packets to buy 
 
 // ─── POST /v1/ai/price-optimize ──────────────────────────────────────────────
 // Returns price adjustment suggestions based on per-item sales velocity.
-router.post('/price-optimize', ...adminOrModerator, async (req, res) => {
+router.post('/price-optimize', authenticate, async (req, res) => {
   try {
-    const { stallId, menuItems } = req.body;
-    if (!menuItems?.length) return res.status(400).json({ error: 'menuItems required' });
+    const { shopId, products } = req.body;
+    if (!products?.length) return res.status(400).json({ error: 'products required' });
 
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - 30);
-    const filter = { submittedAt: { $gte: cutoff } };
-    if (stallId) filter.stallId = stallId;
+    const cutoffDate = cutoff.toISOString().split('T')[0];
 
-    const reports = await Report.find(filter).lean();
+    // Sales velocity comes off the invoices: a day-close report knows the
+    // day's total, never which SKUs it was made of.
+    const Invoice = require('../models/Invoice');
+    const match = { date: { $gte: cutoffDate }, status: { $ne: 'cancelled' } };
+    if (shopId) match.shopId = new mongoose.Types.ObjectId(String(shopId));
 
-    // Aggregate cups from the fixed sales fields
-    const salesAgg = {
-      regularCups: reports.reduce((s, r) => s + (r.sales?.regularCups || 0), 0),
-      specialCups: reports.reduce((s, r) => s + (r.sales?.specialCups || 0), 0),
-      kulhadCups: reports.reduce((s, r) => s + (r.sales?.kulhadCups || 0), 0),
-      vegMomoPackets: reports.reduce((s, r) => s + (r.sales?.vegMomoPackets || 0), 0),
-      paneerMomoPackets: reports.reduce((s, r) => s + (r.sales?.paneerMomoPackets || 0), 0),
-    };
-    const FIELD_MAP = {
-      regularChai: 'regularCups',
-      specialChai: 'specialCups',
-      kulhadChai: 'kulhadCups',
-      vegMomo: 'vegMomoPackets',
-      paneerMomo: 'paneerMomoPackets',
-    };
+    const sold = await Invoice.aggregate([
+      { $match: match },
+      { $unwind: '$items' },
+      {
+        $group: {
+          _id: '$items.sku',
+          qty: { $sum: '$items.qty' },
+          revenue: { $sum: '$items.lineTotal' },
+        },
+      },
+    ]);
+    const soldBySku = new Map(sold.map((row) => [row._id, row]));
 
-    const itemLines = menuItems.map(item => {
-      // Portioned items arrive as `vegMomo::half` — sales are tracked per item
-      const field = FIELD_MAP[item.key.split('::')[0]];
-      const qty = field ? salesAgg[field] : 0;
-      const unit = field?.includes('Momo') ? 'packets' : 'cups';
-      return `- ${item.name}: ${qty} ${unit} sold in last 30 days at ₹${item.price} each`;
+    const itemLines = products.map((item) => {
+      const row = soldBySku.get(item.sku) || { qty: 0, revenue: 0 };
+      const margin = item.costPrice
+        ? ` (costs ₹${item.costPrice})`
+        : '';
+      return `- ${item.name} [${item.sku}]: ${row.qty} ${item.unit || 'units'} sold in 30 days at ₹${item.price} each${margin}`;
     }).join('\n');
 
-    const prompt = `Chai stall menu items with sales data (last 30 days):
+    const prompt = `Hardware shop catalogue with sales data (last 30 days):
 ${itemLines}
-Total report days: ${reports.length}
 
-For each item, suggest a price adjustment. Rules:
-- >200 cups: room to raise price by ₹5
-- >100 cups: keep price or raise ₹5 if high demand pattern
-- <50 cups: consider keeping price or reducing ₹5 to boost sales
-- Minimum price ₹10
+For each product, suggest a price adjustment. Rules:
+- Never suggest a price below the stated cost price
+- Fast movers with healthy margin: hold the price
+- Fast movers priced near cost: raise towards a 20-25% margin
+- Products with no sales in 30 days: consider a small reduction to clear stock
+- Round every suggestion to the nearest ₹5
 
 Respond ONLY with valid JSON array, no extra text:
-[{"itemKey":"...","itemName":"...","currentPrice":0,"suggestedPrice":0,"reason":"one short sentence"}]`;
+[{"sku":"...","itemName":"...","currentPrice":0,"suggestedPrice":0,"reason":"one short sentence"}]`;
 
-    const raw = await callOpenAI(prompt, 'You are a pricing analyst. Respond only with the JSON array requested, no markdown, no explanation.', 512);
+    const raw = await callOpenAI(prompt, 'You are a retail pricing analyst for an Indian hardware shop. Respond only with the JSON array requested, no markdown, no explanation.', 768);
 
-    // Extract JSON from response (Claude may wrap in markdown fences)
     const jsonMatch = raw.match(/\[[\s\S]*\]/);
     if (!jsonMatch) return res.status(500).json({ error: 'Could not parse price suggestions' });
     const suggestions = JSON.parse(jsonMatch[0]);

@@ -1,23 +1,21 @@
 import { createApiClient } from './apiClient';
-import { AttendanceRecord } from '../types';
+import { AttendanceRecord, AttendanceSummaryRow } from '../types';
 
 const api = createApiClient();
 
 export const attendanceService = {
-  async getAttendance(params: { stallId?: string; userId?: string; month?: string }): Promise<AttendanceRecord[]> {
+  async getAttendance(params: { shopId?: string; employeeId?: string; month?: string }): Promise<AttendanceRecord[]> {
     const response = await api.get('/attendance', { params });
     return response.data ?? [];
   },
 
-  async getAttendanceSummary(params: { stallId?: string; month: string }): Promise<any[]> {
+  async getAttendanceSummary(params: { shopId?: string; month: string }): Promise<AttendanceSummaryRow[]> {
     const response = await api.get('/attendance/summary', { params });
     return response.data ?? [];
   },
 
   async markAttendance(data: {
-    userId: string;
-    userName: string;
-    stallId: string;
+    employeeId: string;
     date: string;
     status: AttendanceRecord['status'];
     leaveType?: AttendanceRecord['leaveType'];
