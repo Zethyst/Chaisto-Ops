@@ -108,13 +108,13 @@ function lineRows(invoice) {
             <span class="item-name">${esc(item.name)}</span>
             <span class="item-sku">${esc(item.sku)}</span>
           </td>
-          <td class="hide-thermal">${esc(item.hsn || '—')}</td>
+          <td class="hide-thermal hide-narrow">${esc(item.hsn || '—')}</td>
           <td class="num">${esc(item.qty)} ${esc(item.unit)}</td>
           <td class="num">${inr(item.rate)}</td>
-          <td class="num hide-thermal">${item.discountPct ? `${esc(item.discountPct)}%` : '—'}</td>
-          <td class="num hide-thermal">${inr(item.taxableValue)}</td>
-          <td class="num hide-thermal">${esc(item.gstRate)}%</td>
-          <td class="num hide-thermal">${inr(item.gstAmount)}</td>
+          <td class="num hide-thermal hide-narrow">${item.discountPct ? `${esc(item.discountPct)}%` : '—'}</td>
+          <td class="num hide-thermal hide-narrow">${inr(item.taxableValue)}</td>
+          <td class="num hide-thermal hide-narrow">${esc(item.gstRate)}%</td>
+          <td class="num hide-thermal hide-narrow">${inr(item.gstAmount)}</td>
           <td class="num strong">${inr(item.lineTotal)}</td>
         </tr>`).join('');
 }
@@ -302,13 +302,28 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
     @page { size: A4; margin: 12mm; }
     body.thermal { width: 80mm; }
     body.thermal .sheet { width: 80mm; }
+    /* A4 has room for the full table even when printed from a phone, where
+       the narrow-screen rules would otherwise still be in force. */
+    th.hide-narrow, td.hide-narrow { display: table-cell; }
+    body.thermal th.hide-thermal, body.thermal td.hide-thermal { display: none; }
   }
   @media (max-width: 640px) {
     body { padding: 10px; }
-    .sheet { padding: 16px 14px; }
-    .parties, .foot, .terms { display: block; }
-    .foot-right, .party { margin-top: 12px; }
+    .sheet { padding: 16px 14px; max-width: 100%; }
+    header, .parties, .foot, .terms { display: block; }
+    .doc-title { text-align: left; margin-top: 12px; }
+    .shop-meta { max-width: none; }
+    .foot-right, .party, .sign { margin-top: 12px; }
     table { font-size: 12px; }
+    thead th, tbody td { padding: 7px 4px; }
+
+    /* Ten columns cannot fit a phone. Squeezed in, the item name wrapped
+       over four lines, the rows grew to a finger-length each and the sheet
+       ran off the side of the screen. The detail stays on the printed copy
+       and in the tax summary below; what a phone needs to show is what each
+       line cost. */
+    .hide-narrow { display: none; }
+    .item-name { white-space: normal; }
   }
 </style>
 </head>
@@ -359,13 +374,13 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
         <tr>
           <th class="num">#</th>
           <th>Item</th>
-          <th class="hide-thermal">HSN</th>
+          <th class="hide-thermal hide-narrow">HSN</th>
           <th class="num">Qty</th>
           <th class="num">Rate</th>
-          <th class="num hide-thermal">Disc</th>
-          <th class="num hide-thermal">Taxable</th>
-          <th class="num hide-thermal">GST</th>
-          <th class="num hide-thermal">Tax</th>
+          <th class="num hide-thermal hide-narrow">Disc</th>
+          <th class="num hide-thermal hide-narrow">Taxable</th>
+          <th class="num hide-thermal hide-narrow">GST</th>
+          <th class="num hide-thermal hide-narrow">Tax</th>
           <th class="num">Amount</th>
         </tr>
       </thead>
