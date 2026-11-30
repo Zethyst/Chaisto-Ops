@@ -127,7 +127,7 @@ function ProductCard({ product, units, lines, onAdd, onRemove, onAddMany, onRemo
   );
 }
 
-export default function CounterSaleScreen({ navigation }: any) {
+export default function CounterSaleScreen({ navigation, route }: any) {
   const dispatch = useDispatch<AppDispatch>();
   const insets = useSafeAreaInsets();
   const user = useSelector((st: RootState) => st.auth.user);
@@ -274,6 +274,13 @@ export default function CounterSaleScreen({ navigation }: any) {
   };
 
   // ── Saved-bill confirmation ───────────────────────────────────────────────
+  // Arriving from the Bills FAB (or anywhere else passing `fresh`) means the
+  // person wants to start a sale, not look at the last one again.
+  const fresh = route?.params?.fresh;
+  useEffect(() => {
+    if (fresh) setSaved(null);
+  }, [fresh]);
+
   if (saved) {
     return (
       <View style={[s.screen, { paddingTop: insets.top }]}>

@@ -188,7 +188,10 @@ export default function InvoiceListScreen({ navigation }: any) {
       {!!user && (
         <TouchableOpacity
           style={[s.fab, { bottom: insets.bottom + SPACING.lg }]}
-          onPress={() => navigation.navigate('CounterSale')}
+          // `fresh` tells the counter to drop any bill it is still showing;
+          // without it the screen keeps the last sale's success state and the
+          // FAB appears to reopen the bill you just saved.
+          onPress={() => navigation.navigate('CounterSale', { fresh: Date.now() })}
         >
           <Text style={s.fabText}>+  New sale</Text>
         </TouchableOpacity>

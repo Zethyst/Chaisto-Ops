@@ -4,6 +4,7 @@ const { body, validationResult } = require('express-validator');
 const Attendance = require('../models/Attendance');
 const Employee = require('../models/Employee');
 const { authenticate } = require('../middleware/auth');
+const { today, daysAgo, yesterday } = require('../utils/date');
 
 const router = express.Router();
 
@@ -66,7 +67,7 @@ router.post('/', authenticate, [
 
   // Past days are expected — attendance is often entered late — but a day that
   // hasn't happened yet cannot be attended
-  if (req.body.date > new Date().toISOString().split('T')[0]) {
+  if (req.body.date > today()) {
     return res.status(400).json({ error: 'Cannot mark attendance for a future date' });
   }
 

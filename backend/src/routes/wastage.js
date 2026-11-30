@@ -2,6 +2,7 @@ const express = require('express');
 const { body, validationResult } = require('express-validator');
 const Wastage = require('../models/Wastage');
 const { authenticate } = require('../middleware/auth');
+const { today, daysAgo, yesterday } = require('../utils/date');
 
 const router = express.Router();
 
@@ -39,7 +40,7 @@ router.post('/', authenticate, [
 
   // Past days are expected — logs are often entered late — but a day that has
   // not happened yet cannot have anything recorded against it
-  if (req.body.date > new Date().toISOString().split('T')[0]) {
+  if (req.body.date > today()) {
     return res.status(400).json({ error: 'Cannot log for a future date' });
   }
 

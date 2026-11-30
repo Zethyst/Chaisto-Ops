@@ -329,8 +329,8 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
 </head>
 <body>
   <div class="toolbar">
-    <button type="button" onclick="window.print()">Print / Save as PDF</button>
-    <button type="button" class="ghost" onclick="document.body.classList.toggle('thermal')">
+    <button type="button" id="btn-print">Print / Save as PDF</button>
+    <button type="button" class="ghost" id="btn-thermal">
       Toggle 80mm receipt
     </button>
   </div>
@@ -427,6 +427,12 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
       </div>
     </div>
   </div>
+<script nonce="${esc(config.cspNonce || '')}">
+  document.getElementById('btn-print')
+    .addEventListener('click', function () { window.print(); });
+  document.getElementById('btn-thermal')
+    .addEventListener('click', function () { document.body.classList.toggle('thermal'); });
+</script>
 </body>
 </html>`;
 }

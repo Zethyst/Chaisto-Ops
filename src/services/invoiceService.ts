@@ -117,7 +117,9 @@ export const invoiceService = {
         `Amount: ₹${total}`,
         invoice.printUrl,
       ].filter(Boolean).join('\n'),
-      url: invoice.printUrl,
+      // Deliberately no `url`. iOS shares `message` and `url` as two items and
+      // WhatsApp pastes both, so the customer got the same long link twice.
+      // The link in the message is enough for a preview card either way.
     });
   },
 };

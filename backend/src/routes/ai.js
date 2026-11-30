@@ -3,6 +3,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const Invoice = require('../models/Invoice');
 const { authenticate } = require('../middleware/auth');
+const { daysAgo, yesterday } = require('../utils/date');
 
 const router = express.Router();
 
@@ -60,9 +61,7 @@ router.post('/daily-tip', authenticate, async (req, res) => {
   try {
     const { shopId } = req.body;
 
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const dateStr = yesterday.toISOString().split('T')[0];
+    const dateStr = yesterday();
 
     const match = { date: dateStr, status: { $ne: 'cancelled' } };
     if (shopId) match.shopId = new mongoose.Types.ObjectId(String(shopId));
@@ -133,9 +132,7 @@ router.post('/inventory-alert', authenticate, async (req, res) => {
       .sort((a, b) => (a.currentStock - a.minThreshold) - (b.currentStock - b.minThreshold))
       .slice(0, 12);
 
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - 14);
-    const cutoffDate = cutoff.toISOString().split('T')[0];
+    const cutoffDate = daysAgo(14);
     const saleMatch = { date: { $gte: cutoffDate }, status: { $ne: 'cancelled' } };
     if (shopId) saleMatch.shopId = new mongoose.Types.ObjectId(String(shopId));
 
@@ -193,9 +190,7 @@ router.post('/price-optimize', authenticate, async (req, res) => {
     const { shopId, products } = req.body;
     if (!products?.length) return res.status(400).json({ error: 'products required' });
 
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - 30);
-    const cutoffDate = cutoff.toISOString().split('T')[0];
+    const cutoffDate = daysAgo(30);
 
     // Sales velocity comes off the invoices: a day-close report knows the
     // day's total, never which SKUs it was made of.

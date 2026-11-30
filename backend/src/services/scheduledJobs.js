@@ -1,5 +1,6 @@
 const cron = require('node-cron');
 const Invoice = require('./../models/Invoice');
+const { yesterday } = require('./../utils/date');
 
 /**
  * What is left to schedule.
@@ -12,9 +13,9 @@ const scheduleJobs = () => {
   // ─── 8 AM: yesterday, in one line ────────────────────────────────────────
   cron.schedule('0 8 * * *', async () => {
     try {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      const date = yesterday.toISOString().split('T')[0];
+      // The 08:00 cron fires in the shop's morning, so "yesterday" has to be
+      // yesterday there, not in whatever zone the host happens to run in.
+      const date = yesterday();
 
       const [totals] = await Invoice.aggregate([
         { $match: { date, status: { $ne: 'cancelled' } } },

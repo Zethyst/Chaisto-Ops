@@ -551,7 +551,10 @@ const s = StyleSheet.create({
     fontSize: FONT_SIZE.md, color: COLORS.black,
   },
   chipScroll: { flexGrow: 0, marginTop: SPACING.md },
-  chipRow: { paddingHorizontal: SPACING.lg, gap: SPACING.sm },
+  // alignItems matters: a horizontal ScrollView stretches its children to the
+  // tallest one by default, and a 999px radius on a stretched chip renders as
+  // an ellipse that crops the label. Centring lets each chip size to its text.
+  chipRow: { paddingHorizontal: SPACING.lg, gap: SPACING.sm, alignItems: 'center' },
   chip: {
     paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm,
     borderRadius: BORDER_RADIUS.full, backgroundColor: COLORS.white,

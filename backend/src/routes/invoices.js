@@ -12,6 +12,7 @@ const {
   financialYear, formatInvoiceNo, round2,
 } = require('../utils/invoiceTotals');
 const { renderInvoiceHtml } = require('../utils/invoiceHtml');
+const { today, daysAgo, yesterday } = require('../utils/date');
 
 const router = express.Router();
 
@@ -21,7 +22,7 @@ const BRAND = {
   stateCode: '09',
 };
 
-const today = () => new Date().toISOString().split('T')[0];
+
 
 /** The shop a request is about, defaulting to the one the account is set to. */
 function resolveShopId(req, bodyShopId) {
@@ -276,7 +277,7 @@ router.get('/analytics', authenticate, async (req, res) => {
   } else {
     const cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - (parseInt(days, 10) || 30));
-    match.date = { $gte: cutoff.toISOString().split('T')[0] };
+    match.date = { $gte: daysAgo(days) };
   }
 
   try {
@@ -382,11 +383,27 @@ router.get('/:id/print', async (req, res) => {
       ShopConfig.findOne({ shopId: invoice.shopId }),
     ]);
 
+    // The page's two buttons need a script, and helmet's default policy blocks
+    // both inline handlers (script-src-attr 'none') and inline blocks. Rather
+    // than loosen the policy for the whole app, this one page gets a per-
+    // request nonce and a policy of its own, no looser than the default.
+    const cspNonce = require('crypto').randomBytes(16).toString('base64');
+
     res
       .type('html')
       // It carries a customer's name and phone number, so no shared cache keeps it.
       .set('Cache-Control', 'private, no-store')
-      .send(renderInvoiceHtml(invoice.toObject(), shop || {}, config || {}, BRAND));
+      .set('Content-Security-Policy', [
+        "default-src 'none'",
+        `script-src 'nonce-${cspNonce}'`,
+        "style-src 'unsafe-inline'",
+        "img-src 'self' data:",
+        "base-uri 'none'",
+        "form-action 'none'",
+        "frame-ancestors 'none'",
+      ].join('; '))
+      .send(renderInvoiceHtml(
+        invoice.toObject(), shop || {}, { ...(config ? config.toObject() : {}), cspNonce }, BRAND));
   } catch (err) {
     console.error('[invoices] print failed', err);
     res.status(500).type('html').send('<h1>Could not render this invoice</h1>');
