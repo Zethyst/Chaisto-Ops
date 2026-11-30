@@ -11,7 +11,7 @@ const EXPENSE_CATEGORIES = [
   'equipment',
   'electricity',
   'labour',
-  'refreshments',
+  'hospitality',
   'other',
 ];
 

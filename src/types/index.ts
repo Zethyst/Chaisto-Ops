@@ -262,7 +262,7 @@ export interface Expense {
   loggedBy: string;
   loggedByName: string;
   category: 'transport' | 'supplies' | 'maintenance' | 'equipment'
-    | 'packaging' | 'electricity' | 'labour' | 'refreshments' | 'other';
+    | 'packaging' | 'electricity' | 'labour' | 'hospitality' | 'other';
   amount: number;
   description?: string;
   date: string;

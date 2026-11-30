@@ -1,11 +1,12 @@
 /**
  * Formats a counted quantity for display.
  *
- * Pipe is sold by the metre and loose screws by the fraction of a box, so a third of a
- * packet is 0.8333333333333334 and five sixths is 4.166666666666667. Printing
- * those raw filled a stat tile with digits and pushed the layout apart, which
- * is what this exists to stop. Two decimals is finer than anyone counts, and a
- * whole number stays whole rather than gaining a ".00".
+ * Quantities divide: wire is cut by the metre, screws sell loose out of a box
+ * of a hundred. So a stock figure lands on 0.8333333333333334 or
+ * 4.166666666666667, and printing those raw filled a stat tile with digits and
+ * pushed the layout apart — which is what this exists to stop. Two decimals is
+ * finer than anyone counts, and a whole number stays whole rather than gaining
+ * a ".00".
  */
 export function qty(value: number | null | undefined, decimals = 2): string {
   const n = Number(value);

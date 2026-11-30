@@ -6,7 +6,7 @@ import {
 // anything else, so a key here the server does not know would fail to save
 const SERVER_CATEGORIES = [
   'transport', 'packaging', 'supplies', 'maintenance', 'equipment',
-  'electricity', 'labour', 'refreshments', 'other',
+  'electricity', 'labour', 'hospitality', 'other',
 ];
 
 describe('EXPENSE_CATEGORIES', () => {
