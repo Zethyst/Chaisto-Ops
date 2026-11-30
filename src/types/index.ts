@@ -1,14 +1,14 @@
-export type UserRole = 'admin' | 'moderator' | 'staff';
-
+/**
+ * The shop's sign-in account. There is one of these and everyone who opens
+ * the till uses it, so there are no roles and nothing to authorise beyond
+ * being signed in.
+ */
 export interface User {
   id: string;
   name: string;
   phone: string;
-  role: UserRole;
-  stallId?: string;
-  stallName?: string;
-  deviceId?: string;
-  deviceName?: string;
+  shopId?: string;
+  shopName?: string;
   isActive: boolean;
   createdAt: string;
   lastLogin?: string;
@@ -21,10 +21,30 @@ export interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
-  deviceBound: boolean;
 }
 
-export interface Stall {
+/**
+ * Someone who works at the shop. Deliberately not a `User`: working here and
+ * having a login are different things, and nobody but the shop has a login.
+ */
+export interface Employee {
+  id: string;
+  _id?: string;
+  name: string;
+  phone?: string;
+  shopId?: string;
+  shopName?: string;
+  /** ₹ per month, before any attendance deduction. */
+  monthlySalary: number;
+  /** Free text — "Counter", "Delivery". Not a permission. */
+  role?: string;
+  joinedOn?: string;
+  notes?: string;
+  isActive: boolean;
+  createdAt?: string;
+}
+
+export interface Shop {
   id: string;
   name: string;
   location: {
@@ -32,10 +52,74 @@ export interface Stall {
     longitude: number;
     address: string;
   };
-  staffIds: string[];
-  moderatorId?: string;
   isActive: boolean;
   createdAt: string;
+  /** Printed on the shop's invoices; falls back to BRAND when unset. */
+  gstin?: string;
+  phone?: string;
+}
+
+// ---------------------------------------------------------------- catalogue
+
+/**
+ * How a product is sold. Hardware moves in very different measures — screws by
+ * the piece or the box, wire and pipe by the metre, cement by the bag — and the
+ * unit is printed on the invoice line, so it is part of the product, not a
+ * display choice.
+ */
+export type ProductUnit =
+  | 'piece' | 'pair' | 'set' | 'box' | 'packet' | 'bag'
+  | 'metre' | 'foot' | 'kg' | 'litre' | 'bundle' | 'roll';
+
+export const PRODUCT_UNIT_LABEL: Record<ProductUnit, string> = {
+  piece: 'pc', pair: 'pair', set: 'set', box: 'box', packet: 'pkt', bag: 'bag',
+  metre: 'm', foot: 'ft', kg: 'kg', litre: 'L', bundle: 'bdl', roll: 'roll',
+};
+
+export type ProductCategory =
+  | 'tools' | 'fasteners' | 'plumbing' | 'electrical' | 'paint'
+  | 'sanitary' | 'adhesives' | 'safety' | 'building' | 'other';
+
+/**
+ * A size or grade a product is sold in — 1/2" vs 3/4" pipe, 6A vs 16A switch.
+ * `stockFactor` is how much of the product's stock unit one of these consumes,
+ * so variant sales still reconcile against a single stock count.
+ */
+export interface ProductVariant {
+  key: string;
+  name: string;
+  price: number;
+  stockFactor: number;
+  sku?: string;
+}
+
+export interface Product {
+  key: string;
+  /** Shop SKU, printed on the invoice line. */
+  sku: string;
+  name: string;
+  /** HSN code — required on a GST invoice above the turnover threshold. */
+  hsn?: string;
+  unit: ProductUnit;
+  category: ProductCategory;
+  /** Selling rate for one unit, in ₹. Tax-inclusive unless the shop says otherwise. */
+  price: number;
+  /** What the shop pays for one unit — drives margin and the below-cost check. */
+  costPrice?: number;
+  /** GST slab, as a percentage. Most hardware is 18%. */
+  gstRate: number;
+  active: boolean;
+  sortOrder: number;
+  isDefault?: boolean;
+  notes?: string;
+  /** When present, the product sells per variant and `price` is the base rate. */
+  variants?: ProductVariant[];
+  /**
+   * Explicitly `false` when an admin chose a single rate for a product that
+   * would otherwise default to variants. Distinguishes that choice from config
+   * saved before variants existed, which is backfilled with defaults.
+   */
+  varianted?: boolean;
 }
 
 export interface InventoryItem {
@@ -45,178 +129,140 @@ export interface InventoryItem {
   currentStock: number;
   minThreshold: number;
   lastUpdated: string;
-  stallId: string;
+  shopId: string;
+  sku?: string;
 }
 
-export interface DailyReport {
+// ----------------------------------------------------------------- invoices
+
+export type PaymentMode = 'cash' | 'upi' | 'card' | 'credit' | 'split';
+
+export interface InvoiceCustomer {
+  name: string;
+  phone?: string;
+  address?: string;
+  /** Customer's GSTIN, for a B2B bill. Its first two digits set the place of supply. */
+  gstin?: string;
+}
+
+export interface InvoiceLine {
+  sku: string;
+  productKey?: string;
+  name: string;
+  hsn?: string;
+  unit: ProductUnit;
+  qty: number;
+  /** Rate per unit as entered — tax-inclusive when the invoice says so. */
+  rate: number;
+  discountPct: number;
+  gstRate: number;
+  /** Server-computed, all in ₹. */
+  taxableValue: number;
+  gstAmount: number;
+  lineTotal: number;
+}
+
+export interface InvoicePaymentSplit {
+  cash: number;
+  upi: number;
+  card: number;
+  credit: number;
+}
+
+export interface Invoice {
   id: string;
-  /** Mongo's id, as it comes back from the API — `id` is the client-side one */
   _id?: string;
-  stallId: string;
-  staffId: string;
-  staffName: string;
-  date: string;
-  submittedAt: string;
+  invoiceNo: string;
+  shopId: string;
+  shopName?: string;
+  date: string;          // YYYY-MM-DD
+  createdAt: string;
 
-  openingStock: {
-    milk: number;        // litres
-    sugar: number;       // kg
-    teaLeaves: number;   // grams
-    cups: number;        // paper cup count
-    kulhadCups: number;  // kulhad cup count
-    vegMomoPackets: number;
-    paneerMomoPackets: number;
-    springRolls?: number;
-    maggi?: number;
-  };
+  customer: InvoiceCustomer;
+  items: InvoiceLine[];
 
-  purchases: {
-    milk: number;        // litres
-    snacks: number;      // ₹
-    cigarettes?: number; // ₹ — absent on reports filed before it was tracked
-    vegMomoPackets: number;
-    paneerMomoPackets: number;
-    springRolls?: number;
-    maggi?: number;
-  };
+  /** Rates on this invoice already include GST — the usual counter-sale case. */
+  pricesIncludeTax: boolean;
+  /** Customer is in another state, so one IGST line replaces CGST + SGST. */
+  interState: boolean;
 
-  sales: {
-    regularCups: number;
-    specialCups: number;
-    kulhadCups: number;
-    vegMomoPackets: number;
-    paneerMomoPackets: number;
-    // Fried momos come out of the same stock as the steamed ones, so they are
-    // counted in the same plate-equivalents but priced on their own
-    friedVegMomoPackets?: number;
-    friedPaneerMomoPackets?: number;
-    // Counted per plate with their own price; no stock of their own
-    springRolls?: number;
-    maggi?: number;
-    snacks: number;      // ₹
-    cigarettes?: number; // ₹ — absent on reports filed before it was tracked
-  };
+  subtotal: number;
+  discountTotal: number;
+  taxableTotal: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  roundOff: number;
+  grandTotal: number;
 
-  payments: {
-    upi: number;         // ₹
-    cash: number;        // ₹
-  };
+  paymentMode: PaymentMode;
+  payment: InvoicePaymentSplit;
+  amountPaid: number;
+  balanceDue: number;
 
-  closingStock: {
-    milk: number;
-    sugar: number;
-    teaLeaves: number;
-    cups: number;
-    kulhadCups: number;
-    vegMomoPackets: number;
-    paneerMomoPackets: number;
-    springRolls?: number;
-    maggi?: number;
-  };
+  status: 'paid' | 'partial' | 'credit' | 'cancelled';
+  notes?: string;
 
-  // Absent on reports an admin backfilled for a past day
-  photos: {
-    cash: string;
-    stock: string;
-    milkPacket: string;
-    // Optional — captured when the staff closes the cart for the day
-    cartClosing?: string;
-  };
+  /** Opens the printable copy without a login, so it can be sent to the customer. */
+  shareToken: string;
+  /** Absolute URL of the print view — built by the server. */
+  printUrl?: string;
 
-  location: {
-    latitude: number;
-    longitude: number;
-  };
-
-  // Set when an admin filed this report on the staff member's behalf for a
-  // past day — it carries no photos or GPS
-  isBackfill?: boolean;
-  enteredByName?: string;
-
-  /** Every admin correction, so the staff member's original figures stay traceable */
-  editHistory?: {
-    editedByName?: string;
-    editedAt?: string;
-    reason?: string;
-    changes: { field: string; from: number; to: number }[];
-  }[];
-
-  computed: {
-    totalRevenue: number;
-    expectedCupsFromMilk: number;
-    milkUsed: number;
-    revenuePerCup: number;
-    revenuePerMomoPacket?: number;
-    upiRatio: number;
-    totalMomoPackets?: number;
-    expectedMomoFromStock?: number;
-    momoStockDeviation?: number;
-  };
-
-  flags: SuspicionFlag[];
-  status: 'draft' | 'submitted' | 'reviewed' | 'flagged';
-
-  /** Set on an unfinished report a staff member never submitted */
-  isDraft?: boolean;
-  /** When the draft was last autosaved — drafts have no submittedAt */
-  updatedAt?: string;
-  stallName?: string;
+  cancelledAt?: string;
+  cancelReason?: string;
 }
 
-export interface SuspicionFlag {
-  type: 'milk_mismatch' | 'momo_stock_mismatch' | 'revenue_mismatch' | 'momo_revenue_mismatch' | 'low_upi' | 'upi_undeclared' | 'sales_drop' | 'location_mismatch' | 'missing_report';
-  severity: 'low' | 'medium' | 'high';
-  message: string;
-  value?: number;
-  expectedValue?: number;
-}
-
-export interface PhotoCapture {
-  uri: string;
-  timestamp: string;
-  latitude: number;
-  longitude: number;
-  deviceId: string;
-  stallName: string;
-  category: 'cash' | 'stock' | 'milk_packet' | 'cartClosing';
-  watermarked: boolean;
+export interface InvoiceDraftLine {
+  productKey: string;
+  variantKey?: string;
+  sku: string;
+  name: string;
+  unit: ProductUnit;
+  qty: number;
+  rate: number;
+  discountPct: number;
+  gstRate: number;
+  hsn?: string;
 }
 
 export interface AnalyticsSummary {
-  totalCups: number;
-  /** Plate-equivalents — fractional; prefer `totalMomoPieces` for display */
-  totalMomoPackets?: number;
-  totalMomoPieces?: number;
-  totalRevenue: number;
-  upiRevenue: number;
-  cashRevenue: number;
-  avgCupsPerDay: number;
-  avgRevenuePerDay: number;
-  suspicionCount: number;
-  reportsMissed: number;
-  topStaff: { name: string; cups: number; revenue: number }[];
-  dailyData: { date: string; cups: number; revenue: number }[];
+  summary: {
+    invoiceCount: number;
+    totalRevenue: number;
+    taxableTotal: number;
+    gstCollected: number;
+    discountTotal: number;
+    totalCash: number;
+    totalUPI: number;
+    totalCard: number;
+    creditGiven: number;
+    creditOutstanding: number;
+    avgInvoiceValue: number;
+    /** Days that actually saw a bill — the divisor for a daily average. */
+    tradingDays: number;
+  };
+  daily: { _id: string; invoices: number; revenue: number }[];
+  topProducts: { sku: string; name: string; qty: number; revenue: number }[];
 }
 
 export interface Notification {
   id: string;
-  type: 'report_submitted' | 'suspicious_activity' | 'missing_report' | 'low_stock' | 'reminder';
+  type: 'low_stock' | 'reminder';
   title: string;
   message: string;
   userId: string;
-  stallId?: string;
-  reportId?: string;
+  shopId?: string;
   read: boolean;
   createdAt: string;
 }
 
 export interface Expense {
   id: string;
-  stallId: string;
+  shopId: string;
   loggedBy: string;
   loggedByName: string;
-  category: 'gas' | 'supplies' | 'maintenance' | 'equipment'
-    | 'momos' | 'milk' | 'rolls' | 'water' | 'other';
+  category: 'transport' | 'supplies' | 'maintenance' | 'equipment'
+    | 'packaging' | 'electricity' | 'labour' | 'refreshments' | 'other';
   amount: number;
   description?: string;
   date: string;
@@ -224,15 +270,16 @@ export interface Expense {
 }
 
 export interface WastageItem {
-  item: 'milk' | 'sugar' | 'teaLeaves' | 'cups' | 'momo' | 'other';
+  /** Free-text SKU or product name — hardware breakage is not a fixed list. */
+  item: string;
   quantity: number;
   unit: string;
-  reason: 'expired' | 'spilled' | 'unsold' | 'damaged' | 'other';
+  reason: 'damaged' | 'broken' | 'rusted' | 'expired' | 'returned' | 'theft' | 'other';
 }
 
 export interface WastageLog {
   id: string;
-  stallId: string;
+  shopId: string;
   loggedBy: string;
   loggedByName: string;
   date: string;
@@ -244,129 +291,83 @@ export interface WastageLog {
 
 export interface AttendanceRecord {
   id: string;
-  userId: string;
-  userName: string;
-  stallId: string;
+  _id?: string;
+  employeeId: string;
+  employeeName: string;
+  shopId: string;
   date: string;
   status: 'present' | 'absent' | 'halfday' | 'leave';
   leaveType?: 'sick' | 'casual' | 'unpaid' | null;
   notes?: string;
-  markedBy: string;
-  markedByName: string;
 }
 
+export interface AttendanceSummaryRow {
+  _id: string;
+  employeeName: string;
+  present: number;
+  absent: number;
+  halfday: number;
+  leave: number;
+  total: number;
+}
+
+/**
+ * A month's pay for one employee: the salary, less what the attendance
+ * register takes off it. There is no sales incentive — the shop bills from a
+ * single shared account, so no bill belongs to any one person.
+ */
 export interface PayrollSummary {
-  staffId: string;
-  staffName: string;
-  stallName?: string;
-  baseSalary: number;
-  totalCups: number;
-  cupsIncentive: number;
-  cupRate?: number;
-  /** Plate-equivalents — can be fractional; prefer `totalMomoPieces` for display */
-  totalMomoPackets?: number;
-  totalMomoPlates?: number;
-  /** Whole momos, which is how staff count them */
-  totalMomoPieces?: number;
-  momoPiecesPerPlate?: number;
-  momoIncentive?: number;
-  momoRate?: number;
-  totalRevenue: number;
-  reportCount: number;
-  totalPay: number;
+  employeeId: string;
+  employeeName: string;
+  role?: string;
+  shopName?: string;
   month: string;
-  attendance?: {
-    presentDays: number;
-    halfdayDays: number;
-    leaveDays: number;
-    absentDays: number;
-  };
+  baseSalary: number;
+  presentDays: number;
+  halfdayDays: number;
+  leaveDays: number;
+  unpaidLeaveDays: number;
+  absentDays: number;
+  daysRecorded: number;
+  dayRate: number;
+  deductedDays: number;
+  deduction: number;
+  totalPay: number;
 }
 
-export interface AuditLogEntry {
-  id: string;
-  actorId: string;
-  actorName: string;
-  actorRole: string;
-  action: string;
-  entity?: string;
-  entityId?: string;
-  details?: Record<string, any>;
-  ip?: string;
-  createdAt: string;
-}
+export interface ShopConfig {
+  shopId: string;
 
-// A serving size an item can be sold in (e.g. half plate / full plate).
-// `stockFactor` is how much of the item's stock unit one serving consumes —
-// a half plate is 0.5 packets — so plate sales still reconcile against the
-// packet-based opening/closing stock the anti-cheat engine works with.
-export interface MenuPortion {
-  key: string;
-  name: string;
-  price: number;
-  stockFactor: number;
-}
+  // Invoice settings
+  /** Counter rates already include GST — the usual retail case. */
+  pricesIncludeTax: boolean;
+  /** Printed on the invoice; falls back to BRAND when blank. */
+  gstin?: string;
+  invoicePrefix?: string;
+  invoiceFooter?: string;
+  /** Two-digit GST state code the shop supplies from. */
+  stateCode?: string;
 
-export interface MenuItem {
-  key: string;
-  name: string;
-  price: number;
-  active: boolean;
-  sortOrder: number;
-  isDefault?: boolean;
-  recipe?: string;
-  // When present, the item is sold per portion and `price` is unused.
-  portions?: MenuPortion[];
-  /**
-   * Explicitly `false` when an admin chose a single price for an item that
-   * would otherwise default to plate pricing. Distinguishes that choice from
-   * config saved before portions existed, which is backfilled with defaults.
-   */
-  portioned?: boolean;
-}
-
-export interface StallConfig {
-  stallId: string;
-  milkMismatchThresholdPct: number;
-  upiMinRatioPct: number;
-  salesDropThresholdPct: number;
-  locationRadiusMeters: number;
-  missingReportAlertHour: number;
-  cupsIncentivePerCup: number;
-  momoIncentivePerPacket: number;
-  // Supply pricing & units
-  milkCostPerPacket: number;
-  milkMlPerPacket: number;
-  momoPiecesPerPlate: number;
-  menuItems?: MenuItem[];
-  updatedByName?: string;
+  products?: Product[];
   updatedAt?: string;
 }
 
 export type RootStackParamList = {
   Login: undefined;
-  AdminDashboard: undefined;
-  ModeratorDashboard: undefined;
-  StaffDashboard: undefined;
-  DailyReport: undefined;
-  CameraCapture: { category: PhotoCapture['category']; reportId?: string };
-  StaffManagement: undefined;
-  InventoryManagement: undefined;
+  Dashboard: undefined;
+  CounterSale: undefined;
+  InvoiceList: undefined;
+  InvoiceDetail: { invoiceId: string };
+  ProductCatalog: undefined;
   Analytics: undefined;
-  StallMap: undefined;
-  Notifications: undefined;
-  Settings: undefined;
-  ReportDetail: { reportId: string };
-  BackfillReport: undefined;
-  EditReport: { reportId: string };
-  EditDraft: { draftId: string };
-  PaymentMonitor: undefined;
-  AddStaff: undefined;
+  PnLReport: undefined;
+  InventoryManagement: undefined;
   ExpenseTracker: undefined;
   WastageLog: undefined;
-  PnLReport: undefined;
-  AuditLog: undefined;
-  AlertsConfig: { stallId: string; stallName: string };
+  Employees: undefined;
   Attendance: undefined;
   Payroll: undefined;
+  ShopManagement: undefined;
+  Notifications: undefined;
+  Settings: undefined;
 };

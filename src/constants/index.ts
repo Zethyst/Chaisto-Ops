@@ -1,6 +1,27 @@
 import { Platform } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 
+/**
+ * Shop identity, in one place. Anything that shows the business name — the login
+ * header, permission prompts, photo watermarks, the printed invoice — reads it
+ * from here rather than hard-coding the name again.
+ *
+ * Per-shop invoice details (GSTIN, address, phone) live on the shop's config and
+ * fall back to these when a branch has not filled them in.
+ */
+export const BRAND = {
+  name: 'Shree Ram Hardware',
+  shortName: 'Shree Ram',
+  tagline: 'Hardware · Sanitary · Electricals',
+  /** Printed under the shop name on invoices. */
+  addressLine: 'Katra, Prayagraj, Uttar Pradesh',
+  phone: '',
+  gstin: '',
+  /** Two-digit GST state code — 09 is Uttar Pradesh. Decides CGST+SGST vs IGST. */
+  stateCode: '09',
+  invoicePrefix: 'SRH',
+};
+
 export const COLORS = {
   // Brand
   primary: '#C17B2F',
@@ -27,14 +48,6 @@ export const COLORS = {
   borderLight: '#F1EFE8',
   surface: '#F8F6F2',
   white: '#FFFFFF',
-
-  // Role colors
-  admin: '#533AB7',
-  adminBg: '#EEEDFE',
-  moderator: '#0F6E56',
-  moderatorBg: '#E1F5EE',
-  staff: '#185FA5',
-  staffBg: '#E6F1FB',
 };
 
 export const DARK_COLORS = {
@@ -98,15 +111,15 @@ export const SHADOWS = {
   },
 };
 
-// Chai brewing constants for anti-cheat (kept in its own file — see brew.ts)
-export { BREW_CONSTANTS } from './brew';
-
-export const ADMIN_CREDENTIALS = {
+/**
+ * The shop's one sign-in. Everyone who opens the till uses it, so there is no
+ * account to create and no role to pick.
+ */
+export const SHOP_CREDENTIALS = {
   phone: '8318876136',
-  // Password set during onboarding — NOT hardcoded here
-  // Default password emailed/shown once on first login
-  defaultPassword: 'Chaisto@Admin2024',
-  role: 'admin' as const,
+  // Set during onboarding and changed from Settings — the real value lives in
+  // the backend's ADMIN_DEFAULT_PASSWORD, not here.
+  defaultPassword: 'ShreeRam@Admin2026',
 };
 
 /** Backend port (match `PORT` in backend `.env`). */
@@ -145,7 +158,7 @@ function resolveDevApiBaseUrl(): string {
 }
 
 export const API_CONFIG = {
-  BASE_URL: __DEV__ ? resolveDevApiBaseUrl() : 'https://chaisto-ops.onrender.com/v1',
+  BASE_URL: __DEV__ ? resolveDevApiBaseUrl() : 'https://chaisto.onrender.com/v1',
   TIMEOUT: 15000,
   RETRY_ATTEMPTS: 3,
 };
@@ -155,24 +168,3 @@ export const CLOUDINARY_CONFIG = {
   UPLOAD_PRESET: 'chaisto_reports',
   FOLDER: 'daily-reports',
 };
-
-export const REPORT_STEPS = [
-  'Opening Stock',
-  'Purchases',
-  'Sales Entry',
-  'Payments',
-  'Closing Stock',
-  'Photos',
-  'Submit',
-];
-
-export const PHOTO_CATEGORIES = [
-  { key: 'cash', label: 'Cash Photo', icon: 'cash', required: true },
-  { key: 'stock', label: 'Stock Photo', icon: 'package', required: true },
-  // Optional: the milk delivery is often photographed when it arrives rather
-  // than at closing, so it must not block the day's report
-  { key: 'milkPacket', label: 'Milk Packets', icon: 'droplets', required: false },
-  { key: 'cartClosing', label: 'Cart Closing', icon: 'store', required: false },
-] as const;
-
-export const REQUIRED_PHOTO_CATEGORIES = PHOTO_CATEGORIES.filter(c => c.required);

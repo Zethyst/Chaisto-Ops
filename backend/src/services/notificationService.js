@@ -62,9 +62,11 @@ async function saveAndPushToUser(userId, type, title, body, data = {}) {
   }
 }
 
-async function saveAndPushToRole(role, type, title, body, data = {}) {
+// Everyone who can sign in shares one account, so "notify the shop" is just
+// every enabled account.
+async function saveAndPushToShop(type, title, body, data = {}) {
   try {
-    const users = await User.find({ role, isActive: true }).select('_id fcmToken');
+    const users = await User.find({ isActive: true }).select('_id fcmToken');
     await Promise.all(users.map((u) =>
       Notification.create({ userId: u._id, type, title, message: body, data, read: false })
     ));
@@ -87,66 +89,19 @@ async function saveAndPushToRole(role, type, title, body, data = {}) {
       }
     }
   } catch (err) {
-    console.error('saveAndPushToRole error:', err.message);
+    console.error('saveAndPushToShop error:', err.message);
   }
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 const notificationService = {
-  notifyAdminReportSubmitted: async (report, staffName) => {
-    const cups = (report.sales?.regularCups || 0) + (report.sales?.specialCups || 0);
-    const momoPackets = (report.sales?.vegMomoPackets || 0) + (report.sales?.paneerMomoPackets || 0);
-    const momoText = momoPackets > 0 ? `, ${momoPackets} momo packets` : '';
-    const title = '📋 Report Submitted';
-    const body = `${staffName} submitted today's report — ${cups} cups${momoText}, ₹${Math.round(report.computed?.totalRevenue || 0)}`;
-    const data = { type: 'report_submitted', reportId: report._id.toString() };
-    await saveAndPushToRole('admin', 'report_submitted', title, body, data);
-    await saveAndPushToRole('moderator', 'report_submitted', title, body, data);
-  },
-
-  notifyAdminSuspiciousActivity: async (report) => {
-    const highFlags = (report.flags || []).filter((f) => f.severity === 'high');
-    if (!highFlags.length) return;
-    const title = '🚨 Suspicious Activity Detected';
-    const body = `${report.staffName}: ${highFlags[0].message}`;
-    const data = { type: 'suspicious_activity', reportId: report._id.toString(), severity: 'high' };
-    await saveAndPushToRole('admin', 'suspicious_activity', title, body, data);
-  },
-
-  notifyAdminPaymentMonitoringOff: async (staffName) => {
-    // Worth knowing immediately: the phone stops reporting the moment
-    // notification access is switched off, and nothing else would show it
-    const title = '🚨 Payment Monitoring Switched Off';
-    const body = `${staffName} turned off UPI payment monitoring on their phone`;
-    await saveAndPushToRole('admin', 'suspicious_activity', title, body, {
-      type: 'payment_monitoring_off',
-    });
-  },
-
-  notifyAdminMissingReport: async (staffName, stallName) => {
-    const title = '⏰ Missing Report Alert';
-    const body = `${staffName} at ${stallName} has not submitted today's report`;
-    await saveAndPushToRole('admin', 'missing_report', title, body, {});
-  },
-
-  remindStaffReport: async (userId) => {
-    await saveAndPushToUser(
-      userId,
-      'reminder',
-      '⏰ Daily Report Reminder',
-      "Don't forget to submit your closing report before 11 PM tonight",
-      { type: 'reminder' }
-    );
-  },
-
-  notifyStaffLowStock: async (userId, itemName, currentStock, unit) => {
-    await saveAndPushToUser(
-      userId,
+  notifyLowStock: async (itemName, currentStock, unit) => {
+    await saveAndPushToShop(
       'low_stock',
       '📦 Low Stock Alert',
-      `${itemName} is running low — only ${currentStock} ${unit} remaining. Inform your moderator.`,
-      { type: 'low_stock' }
+      `${itemName} is running low — only ${currentStock} ${unit} left on the rack.`,
+      { type: 'low_stock' },
     );
   },
 };

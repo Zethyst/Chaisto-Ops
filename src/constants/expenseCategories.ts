@@ -5,17 +5,21 @@ import { Expense } from '../types';
  * wherever one is shown — the log form, the month's chips and the P&L
  * breakdown. Kept beside the backend's own list in
  * `backend/src/utils/expenseCategories.js`; the two must agree.
+ *
+ * Stock bought in is not here: it goes on the day-close report as a purchase,
+ * because it is cost of goods rather than an overhead, and the P&L needs the
+ * two apart to show a margin.
  */
 export const EXPENSE_CATEGORIES: { key: Expense['category']; label: string; icon: string }[] = [
-  { key: 'gas', label: 'Gas / Fuel', icon: '🔥' },
-  { key: 'milk', label: 'Milk', icon: '🥛' },
-  { key: 'momos', label: 'Momos', icon: '🥟' },
-  { key: 'rolls', label: 'Rolls', icon: '🌯' },
-  { key: 'water', label: 'Water', icon: '💧' },
-  { key: 'supplies', label: 'Supplies', icon: '🧻' },
+  { key: 'transport', label: 'Transport / Freight', icon: '🚚' },
+  { key: 'packaging', label: 'Packaging', icon: '📦' },
+  { key: 'labour', label: 'Loading / Labour', icon: '💪' },
+  { key: 'electricity', label: 'Electricity', icon: '⚡' },
   { key: 'maintenance', label: 'Maintenance', icon: '🔧' },
   { key: 'equipment', label: 'Equipment', icon: '⚙️' },
-  { key: 'other', label: 'Other', icon: '📦' },
+  { key: 'supplies', label: 'Shop Supplies', icon: '🧻' },
+  { key: 'refreshments', label: 'Tea / Refreshments', icon: '☕' },
+  { key: 'other', label: 'Other', icon: '📋' },
 ];
 
 /** The label for a stored category, falling back to the key itself. */
@@ -25,5 +29,5 @@ export function expenseCategoryLabel(key: string): string {
 }
 
 export function expenseCategoryIcon(key: string): string {
-  return EXPENSE_CATEGORIES.find((c) => c.key === key)?.icon ?? '📦';
+  return EXPENSE_CATEGORIES.find((c) => c.key === key)?.icon ?? '📋';
 }

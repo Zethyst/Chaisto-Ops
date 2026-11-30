@@ -7,7 +7,7 @@ import { showAlert } from '../../components/AppAlert';
 import { useDispatch, useSelector } from 'react-redux';
 import { loginUser, clearError } from '../../store/slices/authSlice';
 import { AppDispatch, RootState } from '../../store';
-import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../../constants';
+import { BRAND, COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../../constants';
 import { haptics } from '../../utils/haptics';
 import BrandedLogoMark from '../../components/BrandedLogoMark';
 
@@ -55,14 +55,14 @@ export default function LoginScreen() {
           <View style={styles.logoMarkWrap}>
             <BrandedLogoMark />
           </View>
-          <Text style={styles.appName}>CHAISTO OPS</Text>
-          <Text style={styles.tagline}>Cart Management System</Text>
+          <Text style={styles.appName}>{BRAND.name.toUpperCase()}</Text>
+          <Text style={styles.tagline}>{BRAND.tagline}</Text>
         </View>
 
         {/* Form Card */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Sign In</Text>
-          <Text style={styles.cardSub}>Enter your credentials to access the portal</Text>
+          <Text style={styles.cardSub}>Sign in to open the till</Text>
 
           <View style={styles.field}>
             <Text style={styles.label}>PHONE NUMBER</Text>
@@ -119,10 +119,10 @@ export default function LoginScreen() {
 
         {/* Security notice */}
         <View style={styles.securityBadge}>
-          <Text style={styles.securityText}>🔒 Secured · GPS-tracked · Device-bound</Text>
+          <Text style={styles.securityText}>🔒 Secured sign-in</Text>
         </View>
 
-        <Text style={styles.version}>ChaistoOps v1.0 · Civil Lines, Prayagraj</Text>
+        <Text style={styles.version}>{BRAND.name} v1.0 · {BRAND.addressLine}</Text>
       </View>
     </KeyboardAvoidingView>
   );

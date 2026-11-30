@@ -1,19 +1,19 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const Wastage = require('../models/Wastage');
-const { allRoles, adminOrModerator } = require('../middleware/auth');
+const { authenticate } = require('../middleware/auth');
 
 const router = express.Router();
 
 // GET /v1/wastage
-router.get('/', ...allRoles, async (req, res) => {
-  const { stallId, month } = req.query;
+router.get('/', authenticate, async (req, res) => {
+  const { shopId, month } = req.query;
   const filter = {};
 
   if (req.user.role === 'staff') {
-    filter.stallId = req.user.stallId;
-  } else if (stallId) {
-    filter.stallId = stallId;
+    filter.shopId = req.user.shopId;
+  } else if (shopId) {
+    filter.shopId = shopId;
   }
 
   if (month) {
@@ -29,8 +29,8 @@ router.get('/', ...allRoles, async (req, res) => {
 });
 
 // POST /v1/wastage
-router.post('/', ...allRoles, [
-  body('stallId').notEmpty().withMessage('Pick a stall to log this wastage against'),
+router.post('/', authenticate, [
+  body('shopId').notEmpty().withMessage('Pick a shop to log this wastage against'),
   body('date').matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be YYYY-MM-DD'),
   body('items').isArray({ min: 1 }).withMessage('Log at least one wasted item'),
 ], async (req, res) => {
@@ -43,9 +43,6 @@ router.post('/', ...allRoles, [
     return res.status(400).json({ error: 'Cannot log for a future date' });
   }
 
-  if (req.user.role === 'staff' && req.user.stallId?.toString() !== req.body.stallId) {
-    return res.status(403).json({ error: 'Can only log wastage for your assigned stall' });
-  }
 
   try {
     const wastage = await Wastage.create({
@@ -60,7 +57,7 @@ router.post('/', ...allRoles, [
 });
 
 // PATCH /v1/wastage/:id/loss — admin sets estimated loss
-router.patch('/:id/loss', ...adminOrModerator, async (req, res) => {
+router.patch('/:id/loss', authenticate, async (req, res) => {
   try {
     const wastage = await Wastage.findByIdAndUpdate(
       req.params.id,

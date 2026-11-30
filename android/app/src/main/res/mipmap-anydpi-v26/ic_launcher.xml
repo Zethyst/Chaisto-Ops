@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive icon for Android 8+. The launcher masks the foreground to
+     whatever shape the device uses, which is why the glyph sits inside the
+     middle two-thirds of ic_launcher_foreground. Older Android falls back to
+     the baked rounded square in the mipmap-*dpi folders. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>

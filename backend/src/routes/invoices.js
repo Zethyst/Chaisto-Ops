@@ -1,0 +1,481 @@
+const express = require('express');
+const { body, query, validationResult } = require('express-validator');
+const mongoose = require('mongoose');
+
+const Invoice = require('../models/Invoice');
+const InvoiceCounter = require('../models/InvoiceCounter');
+const ShopConfig = require('../models/ShopConfig');
+const { Shop, InventoryItem, InventoryTransaction } = require('../models/Shop');
+const { authenticate } = require('../middleware/auth');
+const {
+  computeInvoiceTotals, isInterState, settlePayment,
+  financialYear, formatInvoiceNo, round2,
+} = require('../utils/invoiceTotals');
+const { renderInvoiceHtml } = require('../utils/invoiceHtml');
+
+const router = express.Router();
+
+const BRAND = {
+  name: 'Shree Ram Hardware',
+  addressLine: 'Katra, Prayagraj, Uttar Pradesh',
+  stateCode: '09',
+};
+
+const today = () => new Date().toISOString().split('T')[0];
+
+/** The shop a request is about, defaulting to the one the account is set to. */
+function resolveShopId(req, bodyShopId) {
+  return bodyShopId || req.user.shopId?.toString();
+}
+
+/** Where this server is reachable, for a link the customer can open. */
+function publicBaseUrl(req) {
+  return (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+}
+
+const withPrintUrl = (req, invoice) => {
+  const obj = invoice.toObject ? invoice.toObject() : { ...invoice };
+  obj.printUrl = `${publicBaseUrl(req)}/v1/invoices/${obj._id}/print?token=${obj.shareToken}`;
+  return obj;
+};
+
+/**
+ * Draws the sold quantity off the rack, where the rack is known.
+ *
+ * Matched by SKU, and silent when there is no match: the catalogue is the
+ * price list and inventory is what is physically counted, and plenty of shops
+ * only track the fast-moving half. A sale must never fail because a SKU was
+ * not set up in inventory.
+ */
+async function drawDownStock(invoice, { reverse = false } = {}) {
+  const skus = invoice.items.map((i) => i.sku).filter(Boolean);
+  if (!skus.length) return;
+
+  const racks = await InventoryItem.find({ shopId: invoice.shopId, sku: { $in: skus } });
+  if (!racks.length) return;
+
+  const bySku = new Map(racks.map((r) => [r.sku, r]));
+  for (const line of invoice.items) {
+    const rack = bySku.get(line.sku);
+    if (!rack) continue;
+    const delta = reverse ? Number(line.qty) : -Number(line.qty);
+    rack.currentStock = Math.max(0, round2(rack.currentStock + delta));
+    rack.lastUpdated = new Date();
+    await rack.save();
+    await InventoryTransaction.create({
+      shopId: invoice.shopId,
+      itemId: rack._id,
+      type: reverse ? 'return' : 'sale',
+      quantity: delta,
+      invoiceId: invoice._id,
+      notes: `${reverse ? 'Cancelled' : 'Sold on'} invoice ${invoice.invoiceNo}`,
+    });
+  }
+}
+
+// ─── POST /v1/invoices — raise a bill ────────────────────────────────────────
+router.post('/', authenticate, [
+  body('items').isArray({ min: 1, max: 100 }).withMessage('Add at least one item to the bill'),
+  body('items.*.name').isString().trim().isLength({ min: 1, max: 120 }),
+  body('items.*.sku').isString().trim().isLength({ min: 1, max: 40 }),
+  body('items.*.qty').isFloat({ gt: 0, max: 100000 }).withMessage('Quantity must be more than zero'),
+  body('items.*.rate').isFloat({ min: 0, max: 1000000 }),
+  body('items.*.discountPct').optional().isFloat({ min: 0, max: 100 }),
+  body('items.*.gstRate').optional().isFloat({ min: 0, max: 100 }),
+  body('items.*.hsn').optional().isString().trim().isLength({ max: 10 }),
+  body('customer.name').optional().isString().trim().isLength({ max: 80 }),
+  body('customer.phone').optional().isString().trim().isLength({ max: 20 }),
+  body('customer.address').optional().isString().trim().isLength({ max: 200 }),
+  body('customer.gstin').optional().isString().trim().isLength({ max: 20 }),
+  body('notes').optional().isString().trim().isLength({ max: 300 }),
+  body('date').optional().matches(/^\d{4}-\d{2}-\d{2}$/),
+], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+
+  const shopId = resolveShopId(req, req.body.shopId);
+  if (!shopId) return res.status(400).json({ error: 'No shop to bill against' });
+
+  const date = req.body.date || today();
+  if (date > today()) return res.status(400).json({ error: 'Cannot bill for a future date' });
+
+  try {
+    const [shop, config] = await Promise.all([
+      Shop.findById(shopId).select('name'),
+      ShopConfig.findOne({ shopId }),
+    ]);
+    if (!shop) return res.status(404).json({ error: 'Shop not found' });
+
+    const pricesIncludeTax = config?.pricesIncludeTax ?? true;
+    const stateCode = config?.stateCode || BRAND.stateCode;
+    const interState = isInterState(req.body.customer?.gstin, stateCode);
+
+    // Totals are never taken from the client — the phone computes the same
+    // figures only so the staff member can see the bill before saving.
+    const totals = computeInvoiceTotals(req.body.items, { pricesIncludeTax, interState });
+    const settled = settlePayment(req.body.payment, totals.grandTotal);
+
+    const fy = financialYear(date);
+    const seq = await InvoiceCounter.next(shopId, fy);
+    const invoiceNo = formatInvoiceNo(config?.invoicePrefix || 'SRH', fy, seq);
+
+    const invoice = await Invoice.create({
+      invoiceNo,
+      shopId,
+      shopName: shop.name,
+      date,
+      customer: req.body.customer || {},
+      items: totals.items,
+      pricesIncludeTax,
+      interState,
+      subtotal: totals.subtotal,
+      discountTotal: totals.discountTotal,
+      taxableTotal: totals.taxableTotal,
+      cgst: totals.cgst,
+      sgst: totals.sgst,
+      igst: totals.igst,
+      roundOff: totals.roundOff,
+      grandTotal: totals.grandTotal,
+      paymentMode: req.body.paymentMode || 'cash',
+      payment: settled.payment,
+      amountPaid: settled.amountPaid,
+      balanceDue: settled.balanceDue,
+      status: settled.status,
+      notes: req.body.notes || '',
+    });
+
+    // Stock keeps moving even if the rack is not set up — never fail the sale.
+    try {
+      await drawDownStock(invoice);
+    } catch (err) {
+      console.error('[invoices] stock draw-down failed', invoice.invoiceNo, err.message);
+    }
+
+    res.status(201).json(withPrintUrl(req, invoice));
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(409).json({ error: 'That invoice number was just taken. Try again.' });
+    }
+    console.error('[invoices] create failed', err);
+    res.status(500).json({ error: 'Could not save the invoice' });
+  }
+});
+
+// ─── GET /v1/invoices — the day's or month's bills ───────────────────────────
+router.get('/', authenticate, [
+  query('month').optional().matches(/^\d{4}-\d{2}$/),
+  query('date').optional().matches(/^\d{4}-\d{2}-\d{2}$/),
+  query('limit').optional().isInt({ min: 1, max: 200 }),
+], async (req, res) => {
+  const { month, date, from, to, status, q } = req.query;
+  const filter = {};
+
+  if (req.query.shopId) filter.shopId = req.query.shopId;
+
+  if (date) filter.date = date;
+  else if (month) filter.date = { $gte: `${month}-01`, $lte: `${month}-31` };
+  else if (from || to) filter.date = { ...(from && { $gte: from }), ...(to && { $lte: to }) };
+
+  if (status) filter.status = status;
+  if (q) {
+    const safe = String(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filter.$or = [
+      { invoiceNo: new RegExp(safe, 'i') },
+      { 'customer.name': new RegExp(safe, 'i') },
+      { 'customer.phone': new RegExp(safe, 'i') },
+    ];
+  }
+
+  try {
+    const invoices = await Invoice.find(filter)
+      .sort({ date: -1, createdAt: -1 })
+      .limit(Number(req.query.limit) || 100);
+    res.json(invoices.map((inv) => withPrintUrl(req, inv)));
+  } catch (err) {
+    console.error('[invoices] list failed', err);
+    res.status(500).json({ error: 'Could not fetch invoices' });
+  }
+});
+
+// ─── GET /v1/invoices/summary — what the day took ────────────────────────────
+// Feeds the day-close screen, which must not ask the staff member to retype
+// figures the bills already know.
+router.get('/summary', authenticate, async (req, res) => {
+  const shopId = resolveShopId(req, req.query.shopId);
+  const { month, date } = req.query;
+  const match = { status: { $ne: 'cancelled' } };
+  if (shopId) match.shopId = new mongoose.Types.ObjectId(shopId);
+  if (date) match.date = date;
+  else if (month) match.date = { $gte: `${month}-01`, $lte: `${month}-31` };
+  else match.date = today();
+
+  try {
+    const [totals] = await Invoice.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: null,
+          invoiceCount: { $sum: 1 },
+          invoicedTotal: { $sum: '$grandTotal' },
+          taxableTotal: { $sum: '$taxableTotal' },
+          gstTotal: { $sum: { $add: ['$cgst', '$sgst', '$igst'] } },
+          discountTotal: { $sum: '$discountTotal' },
+          cash: { $sum: '$payment.cash' },
+          upi: { $sum: '$payment.upi' },
+          card: { $sum: '$payment.card' },
+          credit: { $sum: '$payment.credit' },
+        },
+      },
+    ]);
+
+    const topProducts = await Invoice.aggregate([
+      { $match: match },
+      { $unwind: '$items' },
+      {
+        $group: {
+          _id: '$items.sku',
+          name: { $first: '$items.name' },
+          qty: { $sum: '$items.qty' },
+          revenue: { $sum: '$items.lineTotal' },
+        },
+      },
+      { $sort: { revenue: -1 } },
+      { $limit: 10 },
+      { $project: { _id: 0, sku: '$_id', name: 1, qty: 1, revenue: 1 } },
+    ]);
+
+    res.json({
+      invoiceCount: totals?.invoiceCount || 0,
+      invoicedTotal: round2(totals?.invoicedTotal || 0),
+      taxableTotal: round2(totals?.taxableTotal || 0),
+      gstTotal: round2(totals?.gstTotal || 0),
+      discountTotal: round2(totals?.discountTotal || 0),
+      payments: {
+        cash: round2(totals?.cash || 0),
+        upi: round2(totals?.upi || 0),
+        card: round2(totals?.card || 0),
+        credit: round2(totals?.credit || 0),
+      },
+      topProducts,
+    });
+  } catch (err) {
+    console.error('[invoices] summary failed', err);
+    res.status(500).json({ error: 'Could not total the invoices' });
+  }
+});
+
+// ─── GET /v1/invoices/analytics — how the shop is doing ─────────────────────
+// Registered before /:id so "analytics" is not read as an invoice id.
+router.get('/analytics', authenticate, async (req, res) => {
+  const { shopId, days = 30, month } = req.query;
+
+  const match = { status: { $ne: 'cancelled' } };
+  if (shopId) match.shopId = new mongoose.Types.ObjectId(String(shopId));
+  if (/^\d{4}-\d{2}$/.test(month || '')) {
+    match.date = { $gte: `${month}-01`, $lte: `${month}-31` };
+  } else {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - (parseInt(days, 10) || 30));
+    match.date = { $gte: cutoff.toISOString().split('T')[0] };
+  }
+
+  try {
+    const [summary] = await Invoice.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: null,
+          invoiceCount: { $sum: 1 },
+          totalRevenue: { $sum: '$grandTotal' },
+          taxableTotal: { $sum: '$taxableTotal' },
+          gstCollected: { $sum: { $add: ['$cgst', '$sgst', '$igst'] } },
+          discountTotal: { $sum: '$discountTotal' },
+          totalCash: { $sum: '$payment.cash' },
+          totalUPI: { $sum: '$payment.upi' },
+          totalCard: { $sum: '$payment.card' },
+          creditGiven: { $sum: '$payment.credit' },
+          creditOutstanding: { $sum: '$balanceDue' },
+        },
+      },
+    ]);
+
+    const daily = await Invoice.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: '$date',
+          invoices: { $sum: 1 },
+          revenue: { $sum: '$grandTotal' },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]);
+
+    const topProducts = await Invoice.aggregate([
+      { $match: match },
+      { $unwind: '$items' },
+      {
+        $group: {
+          _id: '$items.sku',
+          name: { $first: '$items.name' },
+          qty: { $sum: '$items.qty' },
+          revenue: { $sum: '$items.lineTotal' },
+        },
+      },
+      { $sort: { revenue: -1 } },
+      { $limit: 10 },
+      { $project: { _id: 0, sku: '$_id', name: 1, qty: 1, revenue: 1 } },
+    ]);
+
+    const base = summary || {
+      invoiceCount: 0, totalRevenue: 0, taxableTotal: 0, gstCollected: 0,
+      discountTotal: 0, totalCash: 0, totalUPI: 0, totalCard: 0,
+      creditGiven: 0, creditOutstanding: 0,
+    };
+
+    res.json({
+      summary: {
+        ...base,
+        totalRevenue: round2(base.totalRevenue),
+        gstCollected: round2(base.gstCollected),
+        creditOutstanding: round2(base.creditOutstanding),
+        avgInvoiceValue: base.invoiceCount ? round2(base.totalRevenue / base.invoiceCount) : 0,
+        /** Days that actually saw a bill — the divisor for a daily average. */
+        tradingDays: daily.length,
+      },
+      daily,
+      topProducts,
+    });
+  } catch (err) {
+    console.error('[invoices] analytics failed', err);
+    res.status(500).json({ error: 'Could not work out the figures' });
+  }
+});
+
+// ─── GET /v1/invoices/:id/print — the printable copy ─────────────────────────
+//
+// Deliberately outside the JSON API's auth: a bill is for the customer as much
+// as the shop, and the share token on the invoice is what authorises it. A
+// signed-in staff member can also open it with their bearer token.
+router.get('/:id/print', async (req, res) => {
+  try {
+    const invoice = await Invoice.findById(req.params.id);
+    if (!invoice) return res.status(404).type('html').send('<h1>Invoice not found</h1>');
+
+    const token = String(req.query.token || '');
+    const tokenOk = token.length > 0 && token === invoice.shareToken;
+    if (!tokenOk) {
+      // Fall back to a normal signed-in request.
+      const header = req.headers.authorization || '';
+      if (!header.startsWith('Bearer ')) {
+        return res.status(403).type('html').send('<h1>This link is not valid</h1>');
+      }
+      try {
+        require('jsonwebtoken').verify(header.split(' ')[1], process.env.JWT_SECRET);
+      } catch {
+        return res.status(403).type('html').send('<h1>This link is not valid</h1>');
+      }
+    }
+
+    const [shop, config] = await Promise.all([
+      Shop.findById(invoice.shopId).select('name location phone gstin'),
+      ShopConfig.findOne({ shopId: invoice.shopId }),
+    ]);
+
+    res
+      .type('html')
+      // It carries a customer's name and phone number, so no shared cache keeps it.
+      .set('Cache-Control', 'private, no-store')
+      .send(renderInvoiceHtml(invoice.toObject(), shop || {}, config || {}, BRAND));
+  } catch (err) {
+    console.error('[invoices] print failed', err);
+    res.status(500).type('html').send('<h1>Could not render this invoice</h1>');
+  }
+});
+
+// ─── GET /v1/invoices/:id ────────────────────────────────────────────────────
+router.get('/:id', authenticate, async (req, res) => {
+  try {
+    const invoice = await Invoice.findById(req.params.id);
+    if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
+    res.json(withPrintUrl(req, invoice));
+  } catch {
+    res.status(500).json({ error: 'Could not fetch the invoice' });
+  }
+});
+
+// ─── POST /v1/invoices/:id/settle — a credit customer pays up ────────────────
+router.post('/:id/settle', authenticate, [
+  body('amount').isFloat({ gt: 0 }),
+  body('mode').isIn(['cash', 'upi', 'card']),
+], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+
+  try {
+    const invoice = await Invoice.findById(req.params.id);
+    if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
+    if (invoice.status === 'cancelled') {
+      return res.status(400).json({ error: 'That invoice was cancelled' });
+    }
+    if (invoice.balanceDue <= 0) {
+      return res.status(400).json({ error: 'Nothing is outstanding on that invoice' });
+    }
+
+    const { mode } = req.body;
+    // Never credit more than is owed — the overpayment is change, not a balance.
+    const amount = Math.min(round2(req.body.amount), invoice.balanceDue);
+    invoice.payment[mode] = round2((invoice.payment[mode] || 0) + amount);
+
+    const settled = settlePayment(invoice.payment, invoice.grandTotal);
+    invoice.payment = settled.payment;
+    invoice.amountPaid = settled.amountPaid;
+    invoice.balanceDue = settled.balanceDue;
+    invoice.status = settled.status;
+    await invoice.save();
+
+
+    res.json(withPrintUrl(req, invoice));
+  } catch (err) {
+    console.error('[invoices] settle failed', err);
+    res.status(500).json({ error: 'Could not record the payment' });
+  }
+});
+
+// ─── POST /v1/invoices/:id/cancel ────────────────────────────────────────────
+// An invoice is never deleted: GST wants the series gapless, so it keeps its
+// number and is marked cancelled, and the stock it moved goes back on the rack.
+router.post('/:id/cancel', authenticate, [
+  body('reason').isString().trim().isLength({ min: 3, max: 200 })
+    .withMessage('Say why this bill is being cancelled'),
+], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+
+  try {
+    const invoice = await Invoice.findById(req.params.id);
+    if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
+    if (invoice.status === 'cancelled') {
+      return res.status(400).json({ error: 'That invoice is already cancelled' });
+    }
+
+    invoice.status = 'cancelled';
+    invoice.cancelledAt = new Date();
+    invoice.cancelReason = req.body.reason;
+    await invoice.save();
+
+    try {
+      await drawDownStock(invoice, { reverse: true });
+    } catch (err) {
+      console.error('[invoices] stock restore failed', invoice.invoiceNo, err.message);
+    }
+
+
+    res.json(withPrintUrl(req, invoice));
+  } catch (err) {
+    console.error('[invoices] cancel failed', err);
+    res.status(500).json({ error: 'Could not cancel the invoice' });
+  }
+});
+
+module.exports = router;

@@ -5,8 +5,8 @@ import {
 // Mirrors backend/src/utils/expenseCategories.js — the model enum rejects
 // anything else, so a key here the server does not know would fail to save
 const SERVER_CATEGORIES = [
-  'gas', 'supplies', 'maintenance', 'equipment',
-  'momos', 'milk', 'rolls', 'water', 'other',
+  'transport', 'packaging', 'supplies', 'maintenance', 'equipment',
+  'electricity', 'labour', 'refreshments', 'other',
 ];
 
 describe('EXPENSE_CATEGORIES', () => {
@@ -29,8 +29,8 @@ describe('EXPENSE_CATEGORIES', () => {
 
 describe('expenseCategoryLabel', () => {
   it('gives the wording used on the log form', () => {
-    expect(expenseCategoryLabel('gas')).toBe('Gas / Fuel');
-    expect(expenseCategoryLabel('momos')).toBe('Momos');
+    expect(expenseCategoryLabel('transport')).toBe('Transport / Freight');
+    expect(expenseCategoryLabel('labour')).toBe('Loading / Labour');
   });
 
   it('still reads as a word for a category it does not know', () => {
@@ -40,8 +40,8 @@ describe('expenseCategoryLabel', () => {
 });
 
 describe('expenseCategoryIcon', () => {
-  it('falls back to a box rather than nothing', () => {
-    expect(expenseCategoryIcon('firewood')).toBe('📦');
-    expect(expenseCategoryIcon('milk')).toBe('🥛');
+  it('falls back to a generic icon rather than nothing', () => {
+    expect(expenseCategoryIcon('firewood')).toBe('📋');
+    expect(expenseCategoryIcon('electricity')).toBe('⚡');
   });
 });

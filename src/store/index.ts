@@ -4,20 +4,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { combineReducers } from '@reduxjs/toolkit';
 
 import authReducer from './slices/authSlice';
-import reportReducer from './slices/reportSlice';
-import menuReducer from './slices/menuSlice';
+import catalogReducer from './slices/catalogSlice';
 
 const persistConfig = {
-  key: 'chaisto-root',
+  key: 'srh-root',
   storage: AsyncStorage,
-  whitelist: ['auth', 'reports', 'menu'],
+  whitelist: ['auth', 'catalog'],
   blacklist: [],
 };
 
 const rootReducer = combineReducers({
   auth: authReducer,
-  reports: reportReducer,
-  menu: menuReducer,
+  catalog: catalogReducer,
 });
 
 const persistedReducer = persistReducer(persistConfig, rootReducer);

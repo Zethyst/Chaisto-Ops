@@ -1,15 +1,15 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
-const { InventoryItem, InventoryTransaction } = require('../models/Stall');
-const { authenticate, adminOrModerator, allRoles } = require('../middleware/auth');
+const { InventoryItem, InventoryTransaction } = require('../models/Shop');
+const { authenticate } = require('../middleware/auth');
 const notificationService = require('../services/notificationService');
 
 const router = express.Router();
 
-// ─── GET /inventory/:stallId ──────────────────────────────────────────────────
-router.get('/:stallId', ...allRoles, async (req, res) => {
+// ─── GET /inventory/:shopId ──────────────────────────────────────────────────
+router.get('/:shopId', authenticate, async (req, res) => {
   try {
-    const items = await InventoryItem.find({ stallId: req.params.stallId }).sort({ name: 1 });
+    const items = await InventoryItem.find({ shopId: req.params.shopId }).sort({ name: 1 });
     res.json(items);
   } catch {
     res.status(500).json({ error: 'Could not fetch inventory' });
@@ -17,8 +17,8 @@ router.get('/:stallId', ...allRoles, async (req, res) => {
 });
 
 // ─── POST /inventory (Admin/Moderator only) ───────────────────────────────────
-router.post('/', ...adminOrModerator, [
-  body('stallId').notEmpty(),
+router.post('/', authenticate, [
+  body('shopId').notEmpty(),
   body('name').notEmpty().trim(),
   body('unit').notEmpty(),
   body('minThreshold').isNumeric(),
@@ -27,7 +27,7 @@ router.post('/', ...adminOrModerator, [
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
 
   try {
-    const item = await InventoryItem.create({ ...req.body, updatedBy: req.user._id });
+    const item = await InventoryItem.create({ ...req.body });
     res.status(201).json(item);
   } catch {
     res.status(500).json({ error: 'Could not create inventory item' });
@@ -35,25 +35,24 @@ router.post('/', ...adminOrModerator, [
 });
 
 // ─── POST /inventory/:id/supply (Record stock delivery) ──────────────────────
-router.post('/:id/supply', ...adminOrModerator, [
+router.post('/:id/supply', authenticate, [
   body('quantity').isNumeric().withMessage('Quantity required'),
 ], async (req, res) => {
   const { quantity, notes } = req.body;
   try {
     const item = await InventoryItem.findByIdAndUpdate(
       req.params.id,
-      { $inc: { currentStock: quantity }, lastUpdated: new Date(), updatedBy: req.user._id },
+      { $inc: { currentStock: quantity }, lastUpdated: new Date() },
       { new: true }
     );
     if (!item) return res.status(404).json({ error: 'Item not found' });
 
     await InventoryTransaction.create({
-      stallId: item.stallId,
+      shopId: item.shopId,
       itemId: item._id,
       type: 'supply',
       quantity,
       notes,
-      createdBy: req.user._id,
     });
 
     res.json(item);
@@ -63,10 +62,10 @@ router.post('/:id/supply', ...adminOrModerator, [
 });
 
 // ─── POST /inventory/:id/usage (Record daily usage) ──────────────────────────
-router.post('/:id/usage', ...allRoles, [
+router.post('/:id/usage', authenticate, [
   body('quantity').isNumeric(),
 ], async (req, res) => {
-  const { quantity, reportId, notes } = req.body;
+  const { quantity, notes } = req.body;
   try {
     const item = await InventoryItem.findById(req.params.id);
     if (!item) return res.status(404).json({ error: 'Item not found' });
@@ -79,22 +78,16 @@ router.post('/:id/usage', ...allRoles, [
     await item.save();
 
     await InventoryTransaction.create({
-      stallId: item.stallId,
+      shopId: item.shopId,
       itemId: item._id,
       type: 'usage',
       quantity: -quantity,
       notes,
-      reportId,
-      createdBy: req.user._id,
     });
 
     // Check low stock threshold
     if (newStock <= item.minThreshold) {
-      const User = require('../models/User');
-      const staffInStall = await User.find({ stallId: item.stallId, role: 'staff', isActive: true }).select('_id');
-      for (const s of staffInStall) {
-        await notificationService.notifyStaffLowStock(s._id, item.name, newStock, item.unit);
-      }
+      await notificationService.notifyLowStock(item.name, newStock, item.unit);
     }
 
     res.json(item);
@@ -103,10 +96,10 @@ router.post('/:id/usage', ...allRoles, [
   }
 });
 
-// ─── GET /inventory/:stallId/transactions ─────────────────────────────────────
-router.get('/:stallId/transactions', ...adminOrModerator, async (req, res) => {
+// ─── GET /inventory/:shopId/transactions ─────────────────────────────────────
+router.get('/:shopId/transactions', authenticate, async (req, res) => {
   try {
-    const txns = await InventoryTransaction.find({ stallId: req.params.stallId })
+    const txns = await InventoryTransaction.find({ shopId: req.params.shopId })
       .sort({ createdAt: -1 })
       .limit(100)
       .populate('itemId', 'name unit')

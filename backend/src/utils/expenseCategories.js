@@ -2,16 +2,16 @@
 // and every route validator read from here, so adding one cannot leave a
 // validator rejecting what the schema accepts.
 const EXPENSE_CATEGORIES = [
-  'gas',
+  // Getting stock to the shop and goods to the customer — the biggest line
+  // after the stock itself, and split out so the P&L shows it
+  'transport',
+  'packaging',
   'supplies',
   'maintenance',
   'equipment',
-  // Stock bought in for the day, split out from general supplies so the P&L
-  // shows what the food actually costs
-  'momos',
-  'milk',
-  'rolls',
-  'water',
+  'electricity',
+  'labour',
+  'refreshments',
   'other',
 ];
 

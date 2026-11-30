@@ -2,8 +2,8 @@ import { apiErrorMessage } from '../apiError';
 
 describe('apiErrorMessage', () => {
   it('prefers an explicit { error } message', () => {
-    const err = { response: { data: { error: 'Can only log for your assigned stall' } } };
-    expect(apiErrorMessage(err, 'fallback')).toBe('Can only log for your assigned stall');
+    const err = { response: { data: { error: 'Can only log for your assigned shop' } } };
+    expect(apiErrorMessage(err, 'fallback')).toBe('Can only log for your assigned shop');
   });
 
   it('reads express-validator messages, which used to fall through to the fallback', () => {
@@ -17,9 +17,9 @@ describe('apiErrorMessage', () => {
 
   it('names the offending field when the validator gave no message', () => {
     const err = {
-      response: { data: { errors: [{ type: 'field', msg: 'Invalid value', path: 'stallId' }] } },
+      response: { data: { errors: [{ type: 'field', msg: 'Invalid value', path: 'shopId' }] } },
     };
-    expect(apiErrorMessage(err, 'fallback')).toBe('stallId is missing or invalid.');
+    expect(apiErrorMessage(err, 'fallback')).toBe('shopId is missing or invalid.');
   });
 
   it('falls back on a network error with no response', () => {

@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Chaisto</string>
+	<string>Shree Ram Hardware</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -34,15 +34,15 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>ChaistOps needs camera access to capture your profile photo.</string>
+	<string>Shree Ram Hardware needs camera access to capture your profile photo.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Chaisto may use Face ID to protect sensitive actions when biometric features are enabled.</string>
+	<string>Shree Ram Hardware may use Face ID to protect sensitive actions when biometric features are enabled.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>ChaistOps uses your location to verify stall presence.</string>
+	<string>Shree Ram Hardware uses your location to verify shop presence.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>ChaistOps uses your location to verify you are at the stall when submitting reports.</string>
+	<string>Shree Ram Hardware uses your location to verify you are at the shop when submitting reports.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>ChaistOps needs photo library access so you can pick a profile picture.</string>
+	<string>Shree Ram Hardware needs photo library access so you can pick a profile picture.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>GreatVibes-Regular.ttf</string>

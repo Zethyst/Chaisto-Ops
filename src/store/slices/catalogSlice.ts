@@ -1,0 +1,417 @@
+import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
+import { REHYDRATE } from 'redux-persist';
+import { Product, ProductUnit, ProductVariant } from '../../types';
+import { DEFAULT_PRODUCTS, packVariants } from '../../constants/defaultProducts';
+import { shopConfigService } from '../../services/shopConfigService';
+import { todayISO } from '../../utils/date';
+
+export { DEFAULT_PRODUCTS, packVariants };
+
+/**
+ * Pack sizes a product can default to when an admin switches it to variant
+ * pricing: loose, or the box it comes in.
+ */
+export const defaultVariantsForPrice = (unitPrice: number, perBox = 100): ProductVariant[] => [
+  { key: 'loose', name: 'Loose', price: Math.max(1, Math.round(unitPrice / perBox)), stockFactor: 1 / perBox },
+  { key: 'box', name: `Box of ${perBox}`, price: unitPrice, stockFactor: 1 },
+];
+
+/** What one of a product is called, for prices and counters that name a unit. */
+export const unitNoun = (unit: ProductUnit | undefined): string => unit || 'piece';
+
+// Cart lines are keyed per sellable unit. A product with pack sizes gets one
+// line per size (`pvcPipe1::length3m`); a single-rate product keeps its plain
+// key, so carts saved before variants existed still resolve.
+export const UNIT_KEY_SEPARATOR = '::';
+
+export const unitKey = (productKey: string, variantKey?: string) =>
+  variantKey ? `${productKey}${UNIT_KEY_SEPARATOR}${variantKey}` : productKey;
+
+export const splitUnitKey = (key: string): { productKey: string; variantKey?: string } => {
+  const idx = key.indexOf(UNIT_KEY_SEPARATOR);
+  if (idx === -1) return { productKey: key };
+  return { productKey: key.slice(0, idx), variantKey: key.slice(idx + UNIT_KEY_SEPARATOR.length) };
+};
+
+export interface SellableUnit {
+  unitKey: string;
+  productKey: string;
+  variantKey?: string;
+  /** Pack-size name ("Box of 100") or undefined for single-rate products */
+  variantName?: string;
+  sku: string;
+  name: string;
+  unit: ProductUnit;
+  hsn?: string;
+  gstRate: number;
+  price: number;
+  stockFactor: number;
+}
+
+/** Every line a product can contribute to the cart — one per pack size, else one. */
+export const getSellableUnits = (product: Product): SellableUnit[] => {
+  const base = {
+    productKey: product.key,
+    sku: product.sku,
+    name: product.name,
+    unit: product.unit,
+    hsn: product.hsn,
+    gstRate: product.gstRate ?? 18,
+  };
+  if (product.variants?.length) {
+    return product.variants.map((v) => ({
+      ...base,
+      unitKey: unitKey(product.key, v.key),
+      variantKey: v.key,
+      variantName: v.name,
+      sku: v.sku || product.sku,
+      price: v.price,
+      stockFactor: v.stockFactor ?? 1,
+    }));
+  }
+  return [{ ...base, unitKey: product.key, price: product.price, stockFactor: 1 }];
+};
+
+/**
+ * Price of one stock unit of a product. For a product sold in pack sizes this
+ * is the whole-pack rate, which is what stock counts are valued at.
+ */
+export const pricePerStockUnit = (product: Product): number => {
+  if (!product.variants?.length) return product.price;
+  const whole = product.variants.find((v) => v.stockFactor === 1)
+    ?? [...product.variants].sort((a, b) => Math.abs(a.stockFactor - 1) - Math.abs(b.stockFactor - 1))[0];
+  return whole.stockFactor > 0 ? whole.price / whole.stockFactor : whole.price;
+};
+
+/** Margin on a product, as a percentage of its selling rate. */
+export const marginPct = (product: Product): number | null => {
+  const cost = product.costPrice;
+  const price = pricePerStockUnit(product);
+  if (!cost || !price) return null;
+  return ((price - cost) / price) * 100;
+};
+
+/** Total units of a product across all its pack sizes in the cart. */
+export const unitsForProduct = (product: Product, lines: Record<string, number>) =>
+  getSellableUnits(product).reduce((sum, u) => sum + (lines[u.unitKey] || 0), 0);
+
+/** Those units converted back to the product's stock unit. */
+export const stockUnitsForProduct = (product: Product, lines: Record<string, number>) =>
+  getSellableUnits(product).reduce((sum, u) => sum + (lines[u.unitKey] || 0) * u.stockFactor, 0);
+
+/** Rupee value of a product in the cart, across all its pack sizes. */
+export const revenueForProduct = (product: Product, lines: Record<string, number>) =>
+  getSellableUnits(product).reduce((sum, u) => sum + (lines[u.unitKey] || 0) * u.price, 0);
+
+/**
+ * The bill being built at the counter.
+ *
+ * It is held in the store, not in the screen, so a staff member can leave the
+ * counter screen to look a rate up and come back to a cart that is still
+ * there. It is persisted for the same reason the draft report is: a phone that
+ * dies mid-sale must not lose the customer's order.
+ */
+export interface CartState {
+  /** sellable unit key → quantity */
+  lines: Record<string, number>;
+  /** sellable unit key → rate override, when the customer is given a special rate */
+  rateOverrides: Record<string, number>;
+  /** sellable unit key → line discount, as a percentage */
+  discounts: Record<string, number>;
+  customerName: string;
+  customerPhone: string;
+  customerGstin: string;
+  notes: string;
+  /** YYYY-MM-DD; used to clear a cart left open overnight */
+  date: string;
+}
+
+interface CatalogState {
+  products: Product[];
+  pricesIncludeTax: boolean;
+  invoicePrefix: string;
+  gstin: string;
+  stateCode: string;
+  invoiceFooter: string;
+  isLoaded: boolean;
+  isSaving: boolean;
+  cart: CartState;
+}
+
+/**
+ * Brings a shop's saved catalogue up to date with products added since it was
+ * saved. A shop that has ever edited its catalogue has a stored list, and that
+ * list wins over the defaults — so without this, a product added to the app
+ * never reaches a shop already trading.
+ *
+ * Only genuinely new keys are added. A default the admin switched off is still
+ * in the stored list (defaults can be deactivated but never deleted), so a
+ * missing key always means "never seen", never "removed on purpose", and their
+ * own rates and names are left untouched.
+ */
+export function withNewDefaults(stored: Product[]): Product[] {
+  const known = new Set(stored.map((p) => p.key));
+  const additions = DEFAULT_PRODUCTS.filter((d) => !known.has(d.key));
+  if (!additions.length) return stored;
+
+  const lastSort = stored.reduce((max, p) => Math.max(max, p.sortOrder ?? 0), 0);
+  return [
+    ...stored,
+    ...additions.map((product, i) => ({ ...product, sortOrder: lastSort + 1 + i })),
+  ];
+}
+
+/**
+ * Fills in anything a stored catalogue predates. A product saved before GST
+ * rates or units existed would otherwise bill at 0% tax on an invoice that has
+ * to be filed with the government.
+ */
+export const normalizeProducts = (products: Product[]): Product[] =>
+  products.map((product) => ({
+    ...product,
+    gstRate: typeof product.gstRate === 'number' ? product.gstRate : 18,
+    unit: product.unit || 'piece',
+    category: product.category || 'other',
+    sku: product.sku || product.key.toUpperCase(),
+  }));
+
+const todayStr = () => todayISO();
+
+const freshCart = (): CartState => ({
+  lines: {},
+  rateOverrides: {},
+  discounts: {},
+  customerName: '',
+  customerPhone: '',
+  customerGstin: '',
+  notes: '',
+  date: todayStr(),
+});
+
+const initialState: CatalogState = {
+  products: DEFAULT_PRODUCTS,
+  pricesIncludeTax: true,
+  invoicePrefix: 'SRH',
+  gstin: '',
+  stateCode: '09',
+  invoiceFooter: '',
+  isLoaded: false,
+  isSaving: false,
+  cart: freshCart(),
+};
+
+export const fetchCatalog = createAsyncThunk(
+  'catalog/fetch',
+  async (shopId: string, { rejectWithValue }) => {
+    try {
+      return await shopConfigService.getConfig(shopId);
+    } catch (err: any) {
+      return rejectWithValue(err.message);
+    }
+  },
+);
+
+export const saveCatalog = createAsyncThunk(
+  'catalog/save',
+  async (
+    { shopId, products, pricesIncludeTax, gstin, invoicePrefix, invoiceFooter }: {
+      shopId: string;
+      products: Product[];
+      pricesIncludeTax?: boolean;
+      gstin?: string;
+      invoicePrefix?: string;
+      invoiceFooter?: string;
+    },
+    { rejectWithValue },
+  ) => {
+    try {
+      return await shopConfigService.updateConfig(shopId, {
+        products,
+        ...(pricesIncludeTax !== undefined ? { pricesIncludeTax } : {}),
+        ...(gstin !== undefined ? { gstin } : {}),
+        ...(invoicePrefix !== undefined ? { invoicePrefix } : {}),
+        ...(invoiceFooter !== undefined ? { invoiceFooter } : {}),
+      } as any);
+    } catch (err: any) {
+      return rejectWithValue(err.message);
+    }
+  },
+);
+
+const applyInvoiceSettings = (state: CatalogState, cfg: any) => {
+  if (typeof cfg?.pricesIncludeTax === 'boolean') state.pricesIncludeTax = cfg.pricesIncludeTax;
+  if (typeof cfg?.invoicePrefix === 'string') state.invoicePrefix = cfg.invoicePrefix;
+  if (typeof cfg?.gstin === 'string') state.gstin = cfg.gstin;
+  if (typeof cfg?.stateCode === 'string') state.stateCode = cfg.stateCode;
+  if (typeof cfg?.invoiceFooter === 'string') state.invoiceFooter = cfg.invoiceFooter;
+};
+
+const catalogSlice = createSlice({
+  name: 'catalog',
+  initialState,
+  reducers: {
+    // ── the cart at the counter ────────────────────────────────────────────
+    ensureFreshCart: (state) => {
+      if (state.cart.date !== todayStr()) state.cart = freshCart();
+    },
+    addToCart: (state, action: PayloadAction<{ key: string; by?: number }>) => {
+      const { key, by = 1 } = action.payload;
+      state.cart.lines[key] = (state.cart.lines[key] || 0) + by;
+    },
+    removeFromCart: (state, action: PayloadAction<{ key: string; by?: number }>) => {
+      const { key, by = 1 } = action.payload;
+      const next = (state.cart.lines[key] || 0) - by;
+      if (next <= 0) {
+        delete state.cart.lines[key];
+        delete state.cart.rateOverrides[key];
+        delete state.cart.discounts[key];
+      } else {
+        state.cart.lines[key] = next;
+      }
+    },
+    setCartQty: (state, action: PayloadAction<{ key: string; qty: number }>) => {
+      const { key, qty } = action.payload;
+      if (qty <= 0) {
+        delete state.cart.lines[key];
+        delete state.cart.rateOverrides[key];
+        delete state.cart.discounts[key];
+      } else {
+        state.cart.lines[key] = qty;
+      }
+    },
+    setLineRate: (state, action: PayloadAction<{ key: string; rate: number | null }>) => {
+      const { key, rate } = action.payload;
+      if (rate === null || !Number.isFinite(rate) || rate < 0) delete state.cart.rateOverrides[key];
+      else state.cart.rateOverrides[key] = rate;
+    },
+    setLineDiscount: (state, action: PayloadAction<{ key: string; discountPct: number }>) => {
+      const { key, discountPct } = action.payload;
+      const clamped = Math.min(100, Math.max(0, discountPct));
+      if (clamped === 0) delete state.cart.discounts[key];
+      else state.cart.discounts[key] = clamped;
+    },
+    setCustomerName: (state, action: PayloadAction<string>) => {
+      state.cart.customerName = action.payload;
+    },
+    setCustomerPhone: (state, action: PayloadAction<string>) => {
+      state.cart.customerPhone = action.payload;
+    },
+    setCustomerGstin: (state, action: PayloadAction<string>) => {
+      state.cart.customerGstin = action.payload.toUpperCase();
+    },
+    setCartNotes: (state, action: PayloadAction<string>) => {
+      state.cart.notes = action.payload;
+    },
+    clearCart: (state) => {
+      state.cart = freshCart();
+    },
+
+    // ── the catalogue ──────────────────────────────────────────────────────
+    addProduct: (state, action: PayloadAction<Partial<Product> & { name: string; price: number }>) => {
+      const key = `custom_${Date.now()}`;
+      state.products.push({
+        key,
+        sku: action.payload.sku || `SRH-CU-${String(state.products.length + 1).padStart(3, '0')}`,
+        name: action.payload.name,
+        hsn: action.payload.hsn ?? '',
+        unit: action.payload.unit ?? 'piece',
+        category: action.payload.category ?? 'other',
+        price: action.payload.price,
+        costPrice: action.payload.costPrice,
+        gstRate: action.payload.gstRate ?? 18,
+        active: true,
+        sortOrder: state.products.length,
+        isDefault: false,
+        notes: action.payload.notes ?? '',
+      });
+    },
+    updateProduct: (state, action: PayloadAction<{ key: string } & Partial<Product>>) => {
+      const product = state.products.find((p) => p.key === action.payload.key);
+      if (!product) return;
+      const { key, ...changes } = action.payload;
+      Object.entries(changes).forEach(([field, value]) => {
+        if (value !== undefined) (product as any)[field] = value;
+      });
+    },
+    updateProductVariant: (state, action: PayloadAction<{ productKey: string; variantKey: string; name?: string; price?: number; stockFactor?: number }>) => {
+      const product = state.products.find((p) => p.key === action.payload.productKey);
+      const variant = product?.variants?.find((v) => v.key === action.payload.variantKey);
+      if (!variant) return;
+      if (action.payload.name !== undefined) variant.name = action.payload.name;
+      if (action.payload.price !== undefined) variant.price = action.payload.price;
+      if (action.payload.stockFactor !== undefined) variant.stockFactor = action.payload.stockFactor;
+    },
+    // Switches a product between a single rate and pack-size pricing.
+    setProductVarianted: (state, action: PayloadAction<{ key: string; varianted: boolean }>) => {
+      const product = state.products.find((p) => p.key === action.payload.key);
+      if (!product) return;
+      product.varianted = action.payload.varianted;
+      if (action.payload.varianted) {
+        if (!product.variants?.length) product.variants = defaultVariantsForPrice(product.price);
+      } else {
+        // Collapse back to the whole-pack rate so revenue stays sensible
+        const whole = product.variants?.find((v) => v.stockFactor >= 1)
+          ?? product.variants?.[product.variants.length - 1];
+        if (whole) product.price = whole.price;
+        delete product.variants;
+      }
+    },
+    removeProduct: (state, action: PayloadAction<string>) => {
+      // Default products can be switched off but not deleted; custom ones go
+      const product = state.products.find((p) => p.key === action.payload);
+      if (product?.isDefault) product.active = false;
+      else state.products = state.products.filter((p) => p.key !== action.payload);
+    },
+    setProducts: (state, action: PayloadAction<Product[]>) => {
+      state.products = normalizeProducts(action.payload);
+    },
+  },
+  extraReducers: (builder) => {
+    builder
+      // redux-persist restores this slice without passing it through any
+      // reducer, so a catalogue persisted before GST rates existed would bill
+      // at 0% until the next successful config fetch. Because autoMergeLevel1
+      // skips any key a reducer touched, this has to restore the whole
+      // substate itself, not just `products`.
+      .addCase(REHYDRATE, (state, action: any) => {
+        const persisted = action.payload?.catalog;
+        if (!persisted) return state;
+        return {
+          ...state,
+          ...persisted,
+          isSaving: false, // never resume mid-save after a restart
+          products: persisted.products?.length
+            ? normalizeProducts(persisted.products)
+            : state.products,
+          cart: persisted.cart ?? state.cart,
+        };
+      })
+      .addCase(fetchCatalog.fulfilled, (state, action) => {
+        const cfg = action.payload as any;
+        if (cfg?.products?.length > 0) {
+          state.products = withNewDefaults(normalizeProducts(cfg.products));
+        }
+        applyInvoiceSettings(state, cfg);
+        state.isLoaded = true;
+      })
+      .addCase(saveCatalog.pending, (state) => { state.isSaving = true; })
+      .addCase(saveCatalog.fulfilled, (state, action) => {
+        state.isSaving = false;
+        const cfg = action.payload as any;
+        if (cfg?.products?.length > 0) {
+          state.products = withNewDefaults(normalizeProducts(cfg.products));
+        }
+        applyInvoiceSettings(state, cfg);
+      })
+      .addCase(saveCatalog.rejected, (state) => { state.isSaving = false; });
+  },
+});
+
+export const {
+  ensureFreshCart, addToCart, removeFromCart, setCartQty,
+  setLineRate, setLineDiscount,
+  setCustomerName, setCustomerPhone, setCustomerGstin, setCartNotes, clearCart,
+  addProduct, updateProduct, updateProductVariant, setProductVarianted,
+  removeProduct, setProducts,
+} = catalogSlice.actions;
+export default catalogSlice.reducer;

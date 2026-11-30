@@ -5,15 +5,9 @@ import { storeToken, getStoredToken, clearToken } from './authToken';
 const api = createApiClient();
 
 export const authService = {
-  async login(phone: string, password: string, deviceId: string): Promise<{ user: User; token: string }> {
-    const response = await api.post('/auth/login', { phone, password, deviceId });
+  async login(phone: string, password: string): Promise<{ user: User; token: string }> {
+    const response = await api.post('/auth/login', { phone, password });
     return response.data;
-  },
-
-  async bindDevice(userId: string, deviceId: string, token: string, deviceName?: string): Promise<void> {
-    await api.post('/auth/bind-device', { userId, deviceId, deviceName }, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
   },
 
   async validateToken(token: string): Promise<User> {
@@ -36,55 +30,40 @@ export const authService = {
     await clearToken();
   },
 
-  async changePassword(userId: string, oldPassword: string, newPassword: string): Promise<void> {
-    await api.post('/auth/change-password', { userId, oldPassword, newPassword });
+  async changePassword(oldPassword: string, newPassword: string): Promise<void> {
+    await api.post('/auth/change-password', { oldPassword, newPassword });
   },
 
-  async updateProfile(userId: string, data: { name?: string; profilePhoto?: string }): Promise<User> {
-    const response = await api.patch(`/users/${userId}/profile`, data);
+  async updateProfile(data: { name?: string; profilePhoto?: string }): Promise<User> {
+    const response = await api.patch('/auth/profile', data);
     return response.data;
   },
 
-  async createStaffAccount(data: {
+  async createShop(data: {
     name: string;
-    phone: string;
-    role: string;
-    stallId: string;
-    password: string;
-  }): Promise<User> {
-    const response = await api.post('/auth/create-user', data);
+    address?: string;
+    latitude: number;
+    longitude: number;
+    phone?: string;
+    gstin?: string;
+  }): Promise<{ id: string; name: string }> {
+    const response = await api.post('/shops', data);
     return response.data;
   },
 
-  async toggleUserStatus(userId: string, isActive: boolean): Promise<void> {
-    await api.patch(`/users/${userId}`, { isActive });
+  async updateShop(
+    id: string,
+    data: Partial<{
+      name: string; address: string; latitude: number; longitude: number;
+      phone: string; gstin: string; isActive: boolean;
+    }>,
+  ): Promise<void> {
+    await api.patch(`/shops/${id}`, data);
   },
 
-  async updateStaffStall(userId: string, stallId: string | null, stallName: string | null): Promise<void> {
-    await api.patch(`/users/${userId}`, { stallId: stallId ?? '', stallName: stallName ?? '' });
-  },
-
-  async createStall(data: { name: string; address?: string; latitude: number; longitude: number; allowedRadiusMeters?: number }): Promise<{ id: string; name: string }> {
-    const response = await api.post('/stalls', data);
+  async getShops(): Promise<{ id: string; name: string; address?: string }[]> {
+    const response = await api.get('/shops');
     return response.data;
-  },
-
-  async updateStall(id: string, data: Partial<{ name: string; address: string; latitude: number; longitude: number; allowedRadiusMeters: number; isActive: boolean }>): Promise<void> {
-    await api.patch(`/stalls/${id}`, data);
-  },
-
-  async getUsers(): Promise<User[]> {
-    const response = await api.get('/users');
-    return response.data;
-  },
-
-  async getStalls(): Promise<{ id: string; name: string; address?: string }[]> {
-    const response = await api.get('/stalls');
-    return response.data;
-  },
-
-  async resetDevice(userId: string): Promise<void> {
-    await api.post('/auth/reset-device', { userId });
   },
 
   async updateFCMToken(token: string): Promise<void> {

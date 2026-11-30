@@ -1,38 +1,24 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
+// The shop's sign-in account. There is one of these and everyone who opens the
+// till uses it — people are tracked as employees (see Employee.js) for
+// attendance and pay, which is a separate thing from having a login.
 const userSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
   phone: { type: String, required: true, unique: true, match: /^\d{10}$/ },
   password: { type: String, required: true, select: false },
-  role: { type: String, enum: ['admin', 'moderator', 'staff'], required: true },
-  stallId: { type: mongoose.Schema.Types.ObjectId, ref: 'Stall' },
-  stallName: String,
-  deviceId: { type: String, default: null },
-  deviceName: { type: String, default: null },
+  shopId: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop' },
+  shopName: String,
   fcmToken: String, // for push notifications
   isActive: { type: Boolean, default: true },
+  // Brute-force protection on the login itself — not a check on the person
+  // using it.
   loginAttempts: { type: Number, default: 0 },
   lockUntil: Date,
   lastLogin: Date,
-  lastLoginDevice: String,
   lastLoginIp: String,
   profilePhoto: String,
-  monthlySalary: { type: Number, default: 0 },
-
-  // State of UPI payment monitoring on this staff member's phone. Switching
-  // notification access off is the obvious way to defeat it, so when the device
-  // last reported in — and whether it was on — is kept rather than inferred
-  // from silence.
-  paymentCapture: {
-    enabled: { type: Boolean, default: false },
-    // Granted is not the same as running: MIUI and similar builds keep the
-    // permission while killing the service, so the phone reports both
-    listenerConnected: { type: Boolean, default: false },
-    lastSyncAt: Date,
-    lastCaptureAt: Date,
-  },
-  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });
 
 // Hash password before save

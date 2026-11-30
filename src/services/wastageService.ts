@@ -4,13 +4,13 @@ import { WastageLog, WastageItem } from '../types';
 const api = createApiClient();
 
 export const wastageService = {
-  async getWastageLogs(params: { stallId?: string; month?: string }): Promise<WastageLog[]> {
+  async getWastageLogs(params: { shopId?: string; month?: string }): Promise<WastageLog[]> {
     const response = await api.get('/wastage', { params });
     return response.data ?? [];
   },
 
   async logWastage(data: {
-    stallId: string;
+    shopId: string;
     date: string;
     items: WastageItem[];
     notes?: string;

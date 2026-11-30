@@ -8,9 +8,7 @@ const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 
 const authRoutes = require('./routes/auth');
-const reportRoutes = require('./routes/reports');
-const userRoutes = require('./routes/users');
-const stallRoutes = require('./routes/stalls');
+const shopRoutes = require('./routes/shops');
 const { scheduleJobs } = require('./services/scheduledJobs');
 
 const app = express();
@@ -42,10 +40,10 @@ app.use(helmet());
 app.use(compression());
 app.use(cors({
   origin: process.env.NODE_ENV === 'production'
-    ? ['https://chaisto-ops.com'] // Restrict in production
+    ? ['https://chaisto.onrender.com'] // Restrict in production
     : '*',
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-device-id'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 
 // Global rate limit: 100 requests per 15 min per IP
@@ -61,19 +59,17 @@ app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
 app.use('/v1/auth', authRoutes);
-app.use('/v1/reports', reportRoutes);
-app.use('/v1/users', userRoutes);
-app.use('/v1/stalls', stallRoutes);
+app.use('/v1/shops', shopRoutes);
 
 app.use('/v1/inventory', require('./routes/inventory'));
 app.use('/v1/notifications', require('./routes/notifications'));
 app.use('/v1/expenses', require('./routes/expenses'));
 app.use('/v1/wastage', require('./routes/wastage'));
+app.use('/v1/employees', require('./routes/employees'));
 app.use('/v1/attendance', require('./routes/attendance'));
 app.use('/v1/payroll', require('./routes/payroll'));
-app.use('/v1/audit-logs', require('./routes/auditLogs'));
-app.use('/v1/payment-captures', require('./routes/paymentCaptures'));
-app.use('/v1/stall-config', require('./routes/stallConfig'));
+app.use('/v1/invoices', require('./routes/invoices'));
+app.use('/v1/shop-config', require('./routes/shopConfig'));
 app.use('/v1/ai', require('./routes/ai'));
 
 // ─── 404 Handler ─────────────────────────────────────────────────────────────
@@ -102,7 +98,7 @@ mongoose.connect(process.env.MONGODB_URI, {
   console.log('✅ MongoDB connected');
   // Bind all IPv4 interfaces so phones on the LAN can reach you via http://<your-ip>:PORT
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`🚀 ChaistoOps API running on port ${PORT}`);
+    console.log(`🚀 Shree Ram Hardware API running on port ${PORT}`);
     console.log(`   Environment: ${process.env.NODE_ENV}`);
     scheduleJobs();
   });

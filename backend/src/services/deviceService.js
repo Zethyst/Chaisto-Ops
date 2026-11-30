@@ -11,8 +11,8 @@ const deviceService = {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   },
 
-  isWithinRadius(reportLat, reportLon, stallLat, stallLon, radiusMeters = 200) {
-    return this.haversineDistance(reportLat, reportLon, stallLat, stallLon) <= radiusMeters;
+  isWithinRadius(reportLat, reportLon, shopLat, shopLon, radiusMeters = 200) {
+    return this.haversineDistance(reportLat, reportLon, shopLat, shopLon) <= radiusMeters;
   },
 };
 

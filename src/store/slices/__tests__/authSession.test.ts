@@ -6,12 +6,8 @@ jest.mock('../../../services/authService', () => ({
     validateToken: jest.fn(),
     login: jest.fn(),
     logout: jest.fn(),
-    bindDevice: jest.fn(),
     storeCredentials: jest.fn(),
   },
-}));
-jest.mock('../../../services/deviceService', () => ({
-  deviceService: { getDeviceId: jest.fn(), getDeviceName: jest.fn() },
 }));
 
 import reducer, { refreshSession } from '../authSlice';
@@ -20,12 +16,11 @@ import { authService } from '../../../services/authService';
 const svc = authService as jest.Mocked<any>;
 
 const signedIn = {
-  user: { id: 'u1', name: 'Ravi', role: 'staff' },
+  user: { id: 'u1', name: 'Shree Ram Hardware' },
   token: 'stored-token',
   isAuthenticated: true,
   isLoading: false,
   error: null,
-  deviceBound: true,
 };
 
 /** Runs the thunk against a state and returns the actions it dispatched. */
@@ -47,17 +42,17 @@ beforeEach(() => jest.clearAllMocks());
 describe('refreshSession', () => {
   it('refreshes the account details when the server confirms the token', async () => {
     svc.getStoredToken.mockResolvedValue('stored-token');
-    svc.validateToken.mockResolvedValue({ id: 'u1', name: 'Ravi', role: 'staff', deviceId: 'd1' });
+    svc.validateToken.mockResolvedValue({ id: 'u1', name: 'Shree Ram Hardware' });
 
     const actions = await runRefresh(signedIn);
     const next = reducer(signedIn as any, actions[actions.length - 1]);
 
     expect(next.isAuthenticated).toBe(true);
-    expect(next.user).toMatchObject({ name: 'Ravi' });
+    expect(next.user).toMatchObject({ name: 'Shree Ram Hardware' });
   });
 
-  it('keeps the staff member signed in when the server cannot be reached', async () => {
-    // A stall with no signal, or the first request of the day to a sleeping
+  it('keeps the till signed in when the server cannot be reached', async () => {
+    // A shop with no signal, or the first request of the day to a sleeping
     // server — neither says anything about whether the account is still good
     svc.getStoredToken.mockResolvedValue('stored-token');
     svc.validateToken.mockRejectedValue(httpError());
@@ -88,7 +83,7 @@ describe('refreshSession', () => {
     expect(next.user).toBeNull();
   });
 
-  it('signs out when the account is disabled or the device no longer matches', async () => {
+  it('signs out when the account has been disabled', async () => {
     svc.getStoredToken.mockResolvedValue('stored-token');
     svc.validateToken.mockRejectedValue(httpError(403));
 
