@@ -1,8 +1,8 @@
 import { qty, qtyWithCommas } from '../number';
 
 describe('qty', () => {
-  it('trims the float noise that plate-equivalents produce', () => {
-    // Five sixths of a plate, as stored — this was printed in full on a stat tile
+  it('trims the float noise that fractional stock produces', () => {
+    // Five sixths of a box, as stored — this was printed in full on a stat tile
     expect(qty(4.166666666666667)).toBe('4.17');
     expect(qty(8.333333333333334)).toBe('8.33');
     expect(qty(0.8333333333333334)).toBe('0.83');

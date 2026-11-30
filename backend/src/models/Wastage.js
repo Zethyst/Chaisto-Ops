@@ -1,8 +1,8 @@
 const mongoose = require('mongoose');
 
-// Hardware does not go off, it gets dropped, bent or sent back — and it is
-// one of hundreds of lines, so the item is free text (a SKU or a name) rather
-// than a fixed list the way a chai cart's six ingredients could be.
+// Hardware does not go off, it gets dropped, bent or sent back. A shop carries
+// hundreds of lines, so the item is free text — a SKU or a name — rather than
+// an enum nobody could keep complete.
 const wastageItemSchema = new mongoose.Schema({
   item: { type: String, required: true, trim: true, maxlength: 80 },
   quantity: { type: Number, required: true, min: 0 },

@@ -18,7 +18,7 @@ export const EXPENSE_CATEGORIES: { key: Expense['category']; label: string; icon
   { key: 'maintenance', label: 'Maintenance', icon: '🔧' },
   { key: 'equipment', label: 'Equipment', icon: '⚙️' },
   { key: 'supplies', label: 'Shop Supplies', icon: '🧻' },
-  { key: 'refreshments', label: 'Tea / Refreshments', icon: '☕' },
+  { key: 'hospitality', label: 'Hospitality', icon: '🤝' },
   { key: 'other', label: 'Other', icon: '📋' },
 ];
 
