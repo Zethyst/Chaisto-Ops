@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal,
   ActivityIndicator, RefreshControl, Switch,
@@ -32,6 +33,7 @@ const blankDraft = () => ({
  * worked out from a salary — nothing here grants access to anything.
  */
 export default function EmployeesScreen({ navigation }: any) {
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const { user } = useSelector((s: RootState) => s.auth);
 
@@ -166,17 +168,17 @@ export default function EmployeesScreen({ navigation }: any) {
         <View style={s.summary}>
           <View style={s.summaryCell}>
             <Text style={s.summaryValue}>{employees.filter((e) => e.isActive).length}</Text>
-            <Text style={s.summaryLabel}>On the register</Text>
+            <Text style={s.summaryLabel}>{t('onTheRegister')}</Text>
           </View>
           <View style={s.summaryDivider} />
           <View style={s.summaryCell}>
             <Text style={s.summaryValue}>₹{inr(payrollTotal)}</Text>
-            <Text style={s.summaryLabel}>Monthly salaries</Text>
+            <Text style={s.summaryLabel}>{t('monthlySalaries')}</Text>
           </View>
         </View>
 
         <View style={s.toggleRow}>
-          <Text style={s.toggleLabel}>Show people who have left</Text>
+          <Text style={s.toggleLabel}>{t('showFormerStaff')}</Text>
           <Switch
             value={showInactive}
             onValueChange={(v) => { setLoading(true); setShowInactive(v); }}
@@ -207,19 +209,19 @@ export default function EmployeesScreen({ navigation }: any) {
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
                   <Text style={s.salary}>₹{inr(employee.monthlySalary)}</Text>
-                  <Text style={s.salaryLabel}>a month</Text>
+                  <Text style={s.salaryLabel}>{t('aMonth')}</Text>
                 </View>
               </View>
 
               <View style={s.cardActions}>
                 <TouchableOpacity style={s.action} onPress={() => openEdit(employee)}>
-                  <Text style={s.actionText}>Edit</Text>
+                  <Text style={s.actionText}>{t('edit')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={s.action}
                   onPress={() => navigation.navigate('Attendance')}
                 >
-                  <Text style={s.actionText}>Attendance</Text>
+                  <Text style={s.actionText}>{t('screenAttendance')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={s.action}
@@ -236,7 +238,7 @@ export default function EmployeesScreen({ navigation }: any) {
       </ScrollView>
 
       <TouchableOpacity style={[s.fab, { bottom: insets.bottom + SPACING.lg }]} onPress={openNew}>
-        <Text style={s.fabText}>+  Add employee</Text>
+        <Text style={s.fabText}>{t('addEmployee')}</Text>
       </TouchableOpacity>
 
       {/* ── Add / edit ───────────────────────────────────────────────────── */}
@@ -257,14 +259,14 @@ export default function EmployeesScreen({ navigation }: any) {
 
               <BufferedTextInput
                 style={s.input}
-                placeholder="Name"
+                placeholder={t('name')}
                 placeholderTextColor={COLORS.muted}
                 value={draft.name}
                 onChangeText={(v) => setDraft({ ...draft, name: v })}
               />
               <BufferedTextInput
                 style={s.input}
-                placeholder="Phone (optional)"
+                placeholder={t('phoneOptional')}
                 placeholderTextColor={COLORS.muted}
                 keyboardType="phone-pad"
                 value={draft.phone}
@@ -272,14 +274,14 @@ export default function EmployeesScreen({ navigation }: any) {
               />
               <BufferedTextInput
                 style={s.input}
-                placeholder="What they do — Counter, Delivery…"
+                placeholder={t('roleePlaceholder')}
                 placeholderTextColor={COLORS.muted}
                 value={draft.role}
                 onChangeText={(v) => setDraft({ ...draft, role: v })}
               />
               <BufferedTextInput
                 style={s.input}
-                placeholder="Monthly salary ₹"
+                placeholder={t('monthlySalaryRupees')}
                 placeholderTextColor={COLORS.muted}
                 keyboardType="numeric"
                 value={draft.monthlySalary}
@@ -299,7 +301,7 @@ export default function EmployeesScreen({ navigation }: any) {
                   : <Text style={s.primaryBtnText}>{editing ? 'Save changes' : 'Add to register'}</Text>}
               </TouchableOpacity>
               <TouchableOpacity style={s.ghostBtn} onPress={() => setFormOpen(false)}>
-                <Text style={s.ghostBtnText}>Cancel</Text>
+                <Text style={s.ghostBtnText}>{t('cancel')}</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>

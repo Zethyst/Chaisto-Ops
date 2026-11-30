@@ -287,8 +287,8 @@ export default function SettingsScreen({ navigation }: any) {
           <View style={styles.rowLeft}>
             <Text style={styles.rowIcon}>🏪</Text>
             <View>
-              <Text style={styles.rowLabel}>Shop Details</Text>
-              <Text style={styles.rowSub}>Address and GSTIN printed on every bill</Text>
+              <Text style={styles.rowLabel}>{t('shopDetails')}</Text>
+              <Text style={styles.rowSub}>{t('addressGstinNote')}</Text>
             </View>
           </View>
           <Text style={styles.rowValue}>›</Text>
@@ -297,8 +297,8 @@ export default function SettingsScreen({ navigation }: any) {
           <View style={styles.rowLeft}>
             <Text style={styles.rowIcon}>👥</Text>
             <View>
-              <Text style={styles.rowLabel}>Employees</Text>
-              <Text style={styles.rowSub}>The register behind attendance and pay</Text>
+              <Text style={styles.rowLabel}>{t('employees')}</Text>
+              <Text style={styles.rowSub}>{t('employeesSubtitle')}</Text>
             </View>
           </View>
           <Text style={styles.rowValue}>›</Text>
@@ -328,7 +328,7 @@ export default function SettingsScreen({ navigation }: any) {
         <Text style={styles.logoutText}>{t('signOut')}</Text>
       </TouchableOpacity>
 
-      <Text style={styles.footer}>🔒 Secured sign-in</Text>
+      <Text style={styles.footer}>{t('securedSignIn')}</Text>
 
       {/* ── Edit Profile Modal ─────────────────────────────────────────────── */}
       <Modal visible={showEditProfile} animationType="slide" transparent onRequestClose={() => setShowEditProfile(false)}>

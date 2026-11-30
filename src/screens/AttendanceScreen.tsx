@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
    ActivityIndicator, RefreshControl, Modal,
@@ -26,6 +27,7 @@ const STATUSES: { key: AttendanceRecord['status']; label: string; color: string;
 
 
 export default function AttendanceScreen({ navigation }: any) {
+  const { t } = useLanguage();
   const { user } = useSelector((s: RootState) => s.auth);
   // Falls back to the first shop when the account has none set
   const { selectedShopId: fallbackShopId } = useLoggingShop();
@@ -129,7 +131,7 @@ export default function AttendanceScreen({ navigation }: any) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={COLORS.primaryLight} />}
       >
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Attendance</Text>
+          <Text style={styles.headerTitle}>{t('screenAttendance')}</Text>
           <Text style={styles.headerSub}>{monthLabel(month)}</Text>
         </View>
         <MonthNavigator value={month} onChange={setMonth} />
@@ -137,7 +139,7 @@ export default function AttendanceScreen({ navigation }: any) {
         {/* Monthly summary */}
         {summary.length > 0 && (
           <View style={styles.summaryCard}>
-            <Text style={styles.cardTitle}>Monthly Summary</Text>
+            <Text style={styles.cardTitle}>{t('monthlySummary')}</Text>
             {summary.map((s: any) => (
               <View key={s._id?.toString()} style={styles.summaryRow}>
                 <Text style={styles.summaryName}>{s.employeeName}</Text>
@@ -153,7 +155,7 @@ export default function AttendanceScreen({ navigation }: any) {
         )}
 
         {/* Day being marked — attendance is often entered a few days late */}
-        <Text style={styles.sectionTitle}>Mark Attendance</Text>
+        <Text style={styles.sectionTitle}>{t('markAttendance')}</Text>
         <View style={styles.dateStripWrap}>
           <DateStrip value={selectedDate} onChange={setSelectedDate} month={month} />
         </View>
@@ -164,9 +166,7 @@ export default function AttendanceScreen({ navigation }: any) {
         </Text>
         {employees.length === 0 ? (
           <TouchableOpacity onPress={() => navigation.navigate('Employees')}>
-            <Text style={styles.noStaff}>
-              Nobody on the register yet — tap to add your first employee.
-            </Text>
+            <Text style={styles.noStaff}>{t('noEmployeesYet')}</Text>
           </TouchableOpacity>
         ) : (
           employees.map((employee) => {
@@ -200,7 +200,7 @@ export default function AttendanceScreen({ navigation }: any) {
       <Modal visible={markModal} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Mark Attendance</Text>
+            <Text style={styles.modalTitle}>{t('markAttendance')}</Text>
             {selectedEmployee && (
               <Text style={styles.modalSubTitle}>
                 {selectedEmployee.name} · {new Date(selectedDate).toLocaleDateString('en-IN', {
@@ -215,7 +215,7 @@ export default function AttendanceScreen({ navigation }: any) {
               </View>
             )}
 
-            <Text style={styles.fieldLabel}>Status</Text>
+            <Text style={styles.fieldLabel}>{t('status')}</Text>
             <View style={styles.statusOptions}>
               {STATUSES.map((s) => (
                 <TouchableOpacity
@@ -232,10 +232,10 @@ export default function AttendanceScreen({ navigation }: any) {
 
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn} onPress={() => setMarkModal(false)}>
-                <Text style={styles.cancelText}>Cancel</Text>
+                <Text style={styles.cancelText}>{t('cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.saveBtn, saving && { opacity: 0.6 }]} onPress={handleMark} disabled={saving}>
-                {saving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.saveBtnText}>Save</Text>}
+                {saving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.saveBtnText}>{t('save')}</Text>}
               </TouchableOpacity>
             </View>
           </View>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useLanguage } from '../../i18n';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   KeyboardAvoidingView, Platform, ActivityIndicator, 
@@ -12,6 +13,7 @@ import { haptics } from '../../utils/haptics';
 import BrandedLogoMark from '../../components/BrandedLogoMark';
 
 export default function LoginScreen() {
+  const { t } = useLanguage();
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -61,16 +63,16 @@ export default function LoginScreen() {
 
         {/* Form Card */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Sign In</Text>
-          <Text style={styles.cardSub}>Sign in to open the till</Text>
+          <Text style={styles.cardTitle}>{t('signIn')}</Text>
+          <Text style={styles.cardSub}>{t('signInSubtitle')}</Text>
 
           <View style={styles.field}>
-            <Text style={styles.label}>PHONE NUMBER</Text>
+            <Text style={styles.label}>{t('phoneNumberCaps')}</Text>
             <View style={styles.inputWrapper}>
               <Text style={styles.countryCode}>+91</Text>
               <TextInput
                 style={styles.input}
-                placeholder="Enter phone number"
+                placeholder={t('enterPhoneNumber')}
                 placeholderTextColor={COLORS.muted}
                 keyboardType="phone-pad"
                 value={phone}
@@ -82,11 +84,11 @@ export default function LoginScreen() {
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>PASSWORD</Text>
+            <Text style={styles.label}>{t('passwordCaps')}</Text>
             <View style={styles.inputWrapper}>
               <TextInput
                 style={[styles.input, { flex: 1 }]}
-                placeholder="Enter password"
+                placeholder={t('enterPassword')}
                 placeholderTextColor={COLORS.muted}
                 secureTextEntry={!showPassword}
                 value={password}
@@ -108,18 +110,18 @@ export default function LoginScreen() {
             {isLoading ? (
               <ActivityIndicator color="#fff" size="small" />
             ) : (
-              <Text style={styles.loginBtnText}>Sign In</Text>
+              <Text style={styles.loginBtnText}>{t('signIn')}</Text>
             )}
           </TouchableOpacity>
 
           <View style={styles.helpRow}>
-            <Text style={styles.helpText}>Forgot password? Contact Akshat Jaiswal.</Text>
+            <Text style={styles.helpText}>{t('forgotPassword')}</Text>
           </View>
         </View>
 
         {/* Security notice */}
         <View style={styles.securityBadge}>
-          <Text style={styles.securityText}>🔒 Secured sign-in</Text>
+          <Text style={styles.securityText}>{t('securedSignIn')}</Text>
         </View>
 
         <Text style={styles.version}>{BRAND.name} v1.0 · {BRAND.addressLine}</Text>

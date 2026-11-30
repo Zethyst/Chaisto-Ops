@@ -184,7 +184,7 @@ export default function DashboardScreen({ navigation }: any) {
         activeOpacity={0.85}
         onPress={() => navigation.navigate('CounterSale')}
       >
-        <Text style={styles.todayLabel}>TODAY</Text>
+        <Text style={styles.todayLabel}>{t('todayCaps')}</Text>
         <Text style={styles.todayAmount}>₹{inr(today?.invoicedTotal ?? 0)}</Text>
         <Text style={styles.todaySub}>
           {today?.invoiceCount ?? 0} bill{(today?.invoiceCount ?? 0) === 1 ? '' : 's'} raised · tap to sell
@@ -196,7 +196,7 @@ export default function DashboardScreen({ navigation }: any) {
           <Text style={styles.loadErrorText}>
             ⚠️  Could not reach the server{analytics ? ' — showing the last figures' : ''}.
           </Text>
-          <Text style={styles.loadErrorAction}>Tap to retry</Text>
+          <Text style={styles.loadErrorAction}>{t('tapToRetry')}</Text>
         </TouchableOpacity>
       )}
 
@@ -222,28 +222,28 @@ export default function DashboardScreen({ navigation }: any) {
           {/* KPIs */}
           <View style={styles.kpiGrid}>
             <KpiCard
-              label="Billed"
+              label={t('billed')}
               value={`₹${inr(summary?.totalRevenue ?? 0)}`}
               sub={`${summary?.invoiceCount ?? 0} bills`}
               icon="🧾"
               color={COLORS.primaryLight}
             />
             <KpiCard
-              label="Average Bill"
+              label={t('averageBill')}
               value={`₹${inr(summary?.avgInvoiceValue ?? 0)}`}
               sub={`₹${inr(avgPerDay)} a day`}
               icon="📈"
               color={COLORS.success}
             />
             <KpiCard
-              label="Udhaar Due"
+              label={t('udhaarDue')}
               value={`₹${inr(summary?.creditOutstanding ?? 0)}`}
               sub="still to collect"
               icon="📒"
               color={COLORS.warning}
             />
             <KpiCard
-              label="GST Collected"
+              label={t('gstCollected')}
               value={`₹${inr(summary?.gstCollected ?? 0)}`}
               sub="on bills raised"
               icon="🧮"
@@ -257,7 +257,7 @@ export default function DashboardScreen({ navigation }: any) {
               <View style={[styles.aiCard, { backgroundColor: COLORS.primaryBg }]}>
                 <View style={styles.aiCardHeader}>
                   <Text style={styles.aiCardIcon}>💡</Text>
-                  <Text style={[styles.aiCardTitle, { color: COLORS.primaryDark }]}>Today's Tip</Text>
+                  <Text style={[styles.aiCardTitle, { color: COLORS.primaryDark }]}>{t('todaysTip')}</Text>
                   {aiLoading && !dailyTip && (
                     <ActivityIndicator size="small" color={COLORS.primary} style={{ marginLeft: 'auto' }} />
                   )}
@@ -270,7 +270,7 @@ export default function DashboardScreen({ navigation }: any) {
               <View style={[styles.aiCard, { backgroundColor: '#FDF6E3' }]}>
                 <View style={styles.aiCardHeader}>
                   <Text style={styles.aiCardIcon}>📦</Text>
-                  <Text style={[styles.aiCardTitle, { color: '#7A5C00' }]}>Stock</Text>
+                  <Text style={[styles.aiCardTitle, { color: '#7A5C00' }]}>{t('stockFilter')}</Text>
                   {aiLoading && !inventoryAlert && (
                     <ActivityIndicator size="small" color="#D4A017" style={{ marginLeft: 'auto' }} />
                   )}
@@ -315,13 +315,13 @@ export default function DashboardScreen({ navigation }: any) {
           {/* Today's bills */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Today's Bills</Text>
+              <Text style={styles.sectionTitle}>{t('todaysBills')}</Text>
               <TouchableOpacity onPress={() => navigation.navigate('InvoiceList')}>
-                <Text style={styles.sectionLink}>See all</Text>
+                <Text style={styles.sectionLink}>{t('seeAll')}</Text>
               </TouchableOpacity>
             </View>
             {recent.length === 0 ? (
-              <Text style={styles.emptyText}>No bills raised yet today.</Text>
+              <Text style={styles.emptyText}>{t('noBillsToday')}</Text>
             ) : (
               <View style={styles.billList}>
                 {recent.map((invoice) => (
@@ -351,7 +351,7 @@ export default function DashboardScreen({ navigation }: any) {
           {/* Top sellers */}
           {(analytics?.topProducts?.length ?? 0) > 0 && (
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Top Selling Lines</Text>
+              <Text style={styles.sectionTitle}>{t('topSellingLines')}</Text>
               <View style={styles.billList}>
                 {analytics!.topProducts.slice(0, 5).map((product, i) => (
                   <View key={product.sku} style={styles.billRow}>

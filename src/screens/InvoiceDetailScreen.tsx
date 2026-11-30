@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Modal,
 } from 'react-native';
@@ -29,6 +30,7 @@ function Row({ label, value, strong, danger }: {
 }
 
 export default function InvoiceDetailScreen({ route, navigation }: any) {
+  const { t } = useLanguage();
   const { invoiceId } = route.params;
   const insets = useSafeAreaInsets();
   const user = useSelector((st: RootState) => st.auth.user);
@@ -124,7 +126,7 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
       <View style={[s.screen, s.centre, { paddingTop: insets.top }]}>
         <Text style={s.empty}>{error || 'Bill not found'}</Text>
         <TouchableOpacity style={s.ghostBtn} onPress={() => navigation.goBack()}>
-          <Text style={s.ghostBtnText}>Go back</Text>
+          <Text style={s.ghostBtnText}>{t('goBack')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -147,7 +149,7 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
       <ScrollView contentContainerStyle={{ padding: SPACING.lg, paddingBottom: insets.bottom + 40 }}>
         {cancelled && (
           <View style={s.cancelBanner}>
-            <Text style={s.cancelBannerTitle}>This bill was cancelled</Text>
+            <Text style={s.cancelBannerTitle}>{t('billCancelled')}</Text>
             {!!invoice.cancelReason && (
               <Text style={s.cancelBannerText}>{invoice.cancelReason}</Text>
             )}
@@ -155,18 +157,18 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
         )}
 
         <View style={s.card}>
-          <Text style={s.cardHeading}>Billed to</Text>
+          <Text style={s.cardHeading}>{t('billedTo')}</Text>
           <Text style={s.customerName}>{invoice.customer?.name || 'Cash Customer'}</Text>
           {!!invoice.customer?.phone && <Text style={s.customerMeta}>{invoice.customer.phone}</Text>}
           {!!invoice.customer?.address && <Text style={s.customerMeta}>{invoice.customer.address}</Text>}
           {!!invoice.customer?.gstin && (
             <Text style={s.customerMeta}>GSTIN {invoice.customer.gstin}</Text>
           )}
-          {invoice.interState && <Text style={s.tag}>Inter-state supply · IGST</Text>}
+          {invoice.interState && <Text style={s.tag}>{t('interStateSupply')}</Text>}
         </View>
 
         <View style={s.card}>
-          <Text style={s.cardHeading}>Items</Text>
+          <Text style={s.cardHeading}>{t('items')}</Text>
           {invoice.items?.map((item, i) => (
             <View key={`${item.sku}-${i}`} style={s.itemRow}>
               <View style={{ flex: 1 }}>
@@ -186,11 +188,11 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
         </View>
 
         <View style={s.card}>
-          <Row label="Subtotal" value={`₹${inr(invoice.subtotal, 2)}`} />
+          <Row label={t('subtotal')} value={`₹${inr(invoice.subtotal, 2)}`} />
           {invoice.discountTotal > 0 && (
-            <Row label="Discount" value={`−₹${inr(invoice.discountTotal, 2)}`} />
+            <Row label={t('discount')} value={`−₹${inr(invoice.discountTotal, 2)}`} />
           )}
-          <Row label="Taxable value" value={`₹${inr(invoice.taxableTotal, 2)}`} />
+          <Row label={t('taxableValue')} value={`₹${inr(invoice.taxableTotal, 2)}`} />
           {invoice.interState ? (
             <Row label="IGST" value={`₹${inr(invoice.igst, 2)}`} />
           ) : (
@@ -201,19 +203,19 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
           )}
           {invoice.roundOff !== 0 && (
             <Row
-              label="Round off"
+              label={t('roundOff')}
               value={`${invoice.roundOff > 0 ? '+' : '−'}₹${inr(Math.abs(invoice.roundOff), 2)}`}
             />
           )}
           <View style={s.grandDivider} />
-          <Row label="Total" value={`₹${inr(invoice.grandTotal)}`} strong />
+          <Row label={t('totalPay')} value={`₹${inr(invoice.grandTotal)}`} strong />
           {invoice.balanceDue > 0 && (
-            <Row label="Balance due" value={`₹${inr(invoice.balanceDue)}`} danger />
+            <Row label={t('balanceDue')} value={`₹${inr(invoice.balanceDue)}`} danger />
           )}
         </View>
 
         <View style={s.card}>
-          <Text style={s.cardHeading}>Payment</Text>
+          <Text style={s.cardHeading}>{t('payment')}</Text>
           {(['cash', 'upi', 'card', 'credit'] as const)
             .filter((mode) => (invoice.payment?.[mode] || 0) > 0)
             .map((mode) => (
@@ -224,36 +226,36 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
               />
             ))}
           {invoice.amountPaid === 0 && invoice.balanceDue === 0 && (
-            <Text style={s.customerMeta}>Nothing recorded</Text>
+            <Text style={s.customerMeta}>{t('nothingRecorded')}</Text>
           )}
         </View>
 
         {!!invoice.notes && (
           <View style={s.card}>
-            <Text style={s.cardHeading}>Note</Text>
+            <Text style={s.cardHeading}>{t('note')}</Text>
             <Text style={s.customerMeta}>{invoice.notes}</Text>
           </View>
         )}
 
         <TouchableOpacity style={s.primaryBtn} onPress={handlePrint}>
-          <Text style={s.primaryBtnText}>🖨  Print / Save as PDF</Text>
+          <Text style={s.primaryBtnText}>{t('printOrPdf')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={s.secondaryBtn}
           onPress={() => invoiceService.share(invoice, user?.shopName)}
         >
-          <Text style={s.secondaryBtnText}>Send to customer</Text>
+          <Text style={s.secondaryBtnText}>{t('sendToCustomer')}</Text>
         </TouchableOpacity>
 
         {invoice.balanceDue > 0 && !cancelled && (
           <TouchableOpacity style={s.secondaryBtn} onPress={() => setSettleOpen(true)}>
-            <Text style={s.secondaryBtnText}>Record a payment</Text>
+            <Text style={s.secondaryBtnText}>{t('recordAPayment')}</Text>
           </TouchableOpacity>
         )}
 
         {!cancelled && (
           <TouchableOpacity style={s.dangerBtn} onPress={() => setCancelOpen(true)}>
-            <Text style={s.dangerBtnText}>Cancel this bill</Text>
+            <Text style={s.dangerBtnText}>{t('cancelThisBill')}</Text>
           </TouchableOpacity>
         )}
       </ScrollView>
@@ -262,11 +264,11 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
       <Modal visible={settleOpen} transparent animationType="slide" onRequestClose={() => setSettleOpen(false)}>
         <View style={s.backdrop}>
           <View style={[s.sheet, { paddingBottom: insets.bottom + SPACING.lg }]}>
-            <Text style={s.sheetTitle}>Record a payment</Text>
+            <Text style={s.sheetTitle}>{t('recordAPayment')}</Text>
             <Text style={s.sheetText}>₹{inr(invoice.balanceDue)} is outstanding on this bill.</Text>
             <BufferedTextInput
               style={s.input}
-              placeholder="Amount received"
+              placeholder={t('amountReceived')}
               placeholderTextColor={COLORS.muted}
               keyboardType="numeric"
               value={settleAmount}
@@ -286,10 +288,10 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
               ))}
             </View>
             <TouchableOpacity style={[s.primaryBtn, busy && s.btnDisabled]} onPress={handleSettle} disabled={busy}>
-              {busy ? <ActivityIndicator color={COLORS.white} /> : <Text style={s.primaryBtnText}>Record</Text>}
+              {busy ? <ActivityIndicator color={COLORS.white} /> : <Text style={s.primaryBtnText}>{t('record')}</Text>}
             </TouchableOpacity>
             <TouchableOpacity style={s.ghostBtn} onPress={() => setSettleOpen(false)}>
-              <Text style={s.ghostBtnText}>Cancel</Text>
+              <Text style={s.ghostBtnText}>{t('cancel')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -299,24 +301,24 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
       <Modal visible={cancelOpen} transparent animationType="slide" onRequestClose={() => setCancelOpen(false)}>
         <View style={s.backdrop}>
           <View style={[s.sheet, { paddingBottom: insets.bottom + SPACING.lg }]}>
-            <Text style={s.sheetTitle}>Cancel this bill?</Text>
+            <Text style={s.sheetTitle}>{t('cancelThisBillQ')}</Text>
             <Text style={s.sheetText}>
               The bill keeps its number — GST needs the series unbroken — and is marked
               cancelled. Any stock it moved goes back on the rack.
             </Text>
             <BufferedTextInput
               style={s.input}
-              placeholder="Why is it being cancelled?"
+              placeholder={t('whyCancelled')}
               placeholderTextColor={COLORS.muted}
               value={cancelReason}
               onChangeText={setCancelReason}
               multiline
             />
             <TouchableOpacity style={[s.dangerBtn, busy && s.btnDisabled]} onPress={handleCancel} disabled={busy}>
-              {busy ? <ActivityIndicator color={COLORS.danger} /> : <Text style={s.dangerBtnText}>Cancel the bill</Text>}
+              {busy ? <ActivityIndicator color={COLORS.danger} /> : <Text style={s.dangerBtnText}>{t('cancelTheBill')}</Text>}
             </TouchableOpacity>
             <TouchableOpacity style={s.ghostBtn} onPress={() => setCancelOpen(false)}>
-              <Text style={s.ghostBtnText}>Keep it</Text>
+              <Text style={s.ghostBtnText}>{t('keepIt')}</Text>
             </TouchableOpacity>
           </View>
         </View>

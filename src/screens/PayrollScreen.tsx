@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   ActivityIndicator, RefreshControl,
@@ -22,6 +23,7 @@ import MonthNavigator, { currentMonth, monthLabel } from '../components/MonthNav
  * person and paying a commission on them would be guesswork.
  */
 export default function PayrollScreen({ navigation }: any) {
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const { user } = useSelector((s: RootState) => s.auth);
 
@@ -65,14 +67,14 @@ export default function PayrollScreen({ navigation }: any) {
         />
       }
     >
-      <Text style={s.title}>Payroll</Text>
+      <Text style={s.title}>{t('screenPayroll')}</Text>
       <Text style={s.subtitle}>{monthLabel(month)}</Text>
       <MonthNavigator value={month} onChange={setMonth} />
 
       <View style={s.summaryBar}>
-        <SummaryItem label="To pay out" value={`₹${inr(totalPayout)}`} color={COLORS.danger} />
-        <SummaryItem label="Salaries" value={`₹${inr(totalSalaries)}`} color={COLORS.primary} />
-        <SummaryItem label="Deducted" value={`₹${inr(totalDeductions)}`} color={COLORS.warning} />
+        <SummaryItem label={t('toPayOut')} value={`₹${inr(totalPayout)}`} color={COLORS.danger} />
+        <SummaryItem label={t('salaries')} value={`₹${inr(totalSalaries)}`} color={COLORS.primary} />
+        <SummaryItem label={t('deducted')} value={`₹${inr(totalDeductions)}`} color={COLORS.warning} />
       </View>
 
       {payroll.length === 0 ? (
@@ -93,7 +95,7 @@ export default function PayrollScreen({ navigation }: any) {
             </View>
 
             <View style={s.breakdown}>
-              <PayRow label="Monthly salary" value={row.baseSalary} />
+              <PayRow label={t('monthlySalary')} value={row.baseSalary} />
               {row.deduction > 0 && (
                 <PayRow
                   label={deductionLabel(row)}
@@ -102,7 +104,7 @@ export default function PayrollScreen({ navigation }: any) {
                 />
               )}
               <View style={s.divider} />
-              <PayRow label="Payable" value={row.totalPay} bold />
+              <PayRow label={t('payable')} value={row.totalPay} bold />
             </View>
 
             <View style={s.chips}>
@@ -119,16 +121,14 @@ export default function PayrollScreen({ navigation }: any) {
             </View>
 
             {row.daysRecorded === 0 && (
-              <Text style={s.note}>
-                No attendance marked this month, so nothing has been deducted.
-              </Text>
+              <Text style={s.note}>{t('noAttendanceThisMonth')}</Text>
             )}
           </View>
         ))
       )}
 
       <TouchableOpacity style={s.linkBtn} onPress={() => navigation.navigate('Attendance')}>
-        <Text style={s.linkBtnText}>Open the attendance register</Text>
+        <Text style={s.linkBtnText}>{t('openAttendance')}</Text>
       </TouchableOpacity>
     </ScrollView>
   );

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
   TextInput, ActivityIndicator, RefreshControl,
@@ -52,6 +53,7 @@ function InvoiceRow({ invoice, onPress }: { invoice: Invoice; onPress: () => voi
 }
 
 export default function InvoiceListScreen({ navigation }: any) {
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const user = useSelector((st: RootState) => st.auth.user);
 
@@ -110,25 +112,25 @@ export default function InvoiceListScreen({ navigation }: any) {
         <TouchableOpacity onPress={() => navigation.goBack()} style={s.back}>
           <Text style={s.backText}>‹</Text>
         </TouchableOpacity>
-        <Text style={s.title}>Bills</Text>
+        <Text style={s.title}>{t('billsTotal')}</Text>
       </View>
 
       <View style={s.summary}>
         <View style={s.summaryCell}>
           <Text style={s.summaryValue}>{totals.count}</Text>
-          <Text style={s.summaryLabel}>Bills</Text>
+          <Text style={s.summaryLabel}>{t('billsTotal')}</Text>
         </View>
         <View style={s.summaryDivider} />
         <View style={s.summaryCell}>
           <Text style={s.summaryValue}>₹{inr(totals.billed)}</Text>
-          <Text style={s.summaryLabel}>Billed</Text>
+          <Text style={s.summaryLabel}>{t('billed')}</Text>
         </View>
         <View style={s.summaryDivider} />
         <View style={s.summaryCell}>
           <Text style={[s.summaryValue, totals.due > 0 && { color: COLORS.warning }]}>
             ₹{inr(totals.due)}
           </Text>
-          <Text style={s.summaryLabel}>Outstanding</Text>
+          <Text style={s.summaryLabel}>{t('outstanding')}</Text>
         </View>
       </View>
 
@@ -147,7 +149,7 @@ export default function InvoiceListScreen({ navigation }: any) {
 
       <TextInput
         style={s.search}
-        placeholder="Bill number, customer name or phone"
+        placeholder={t('searchBills')}
         placeholderTextColor={COLORS.muted}
         value={search}
         onChangeText={setSearch}
@@ -193,7 +195,7 @@ export default function InvoiceListScreen({ navigation }: any) {
           // FAB appears to reopen the bill you just saved.
           onPress={() => navigation.navigate('CounterSale', { fresh: Date.now() })}
         >
-          <Text style={s.fabText}>+  New sale</Text>
+          <Text style={s.fabText}>{t('addNewSale')}</Text>
         </TouchableOpacity>
       )}
     </View>

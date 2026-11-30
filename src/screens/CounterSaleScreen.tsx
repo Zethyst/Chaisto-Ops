@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Animated, Pressable, Modal, ActivityIndicator, TextInput,
@@ -128,6 +129,7 @@ function ProductCard({ product, units, lines, onAdd, onRemove, onAddMany, onRemo
 }
 
 export default function CounterSaleScreen({ navigation, route }: any) {
+  const { t } = useLanguage();
   const dispatch = useDispatch<AppDispatch>();
   const insets = useSafeAreaInsets();
   const user = useSelector((st: RootState) => st.auth.user);
@@ -286,7 +288,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
       <View style={[s.screen, { paddingTop: insets.top }]}>
         <ScrollView contentContainerStyle={s.doneWrap}>
           <View style={s.doneTick}><Text style={s.doneTickText}>✓</Text></View>
-          <Text style={s.doneTitle}>Bill saved</Text>
+          <Text style={s.doneTitle}>{t('billSaved')}</Text>
           <Text style={s.doneNo}>{saved.invoiceNo}</Text>
           <Text style={s.doneAmount}>₹{inr(saved.grandTotal)}</Text>
           {saved.balanceDue > 0 && (
@@ -294,22 +296,22 @@ export default function CounterSaleScreen({ navigation, route }: any) {
           )}
 
           <TouchableOpacity style={s.primaryBtn} onPress={handlePrint}>
-            <Text style={s.primaryBtnText}>🖨  Print / Save as PDF</Text>
+            <Text style={s.primaryBtnText}>{t('printOrPdf')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={s.secondaryBtn}
             onPress={() => invoiceService.share(saved, user?.shopName)}
           >
-            <Text style={s.secondaryBtnText}>Send to customer</Text>
+            <Text style={s.secondaryBtnText}>{t('sendToCustomer')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={s.secondaryBtn}
             onPress={() => navigation.navigate('InvoiceDetail', { invoiceId: saved.id || saved._id })}
           >
-            <Text style={s.secondaryBtnText}>View bill</Text>
+            <Text style={s.secondaryBtnText}>{t('viewBill')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={s.ghostBtn} onPress={() => setSaved(null)}>
-            <Text style={s.ghostBtnText}>New sale</Text>
+            <Text style={s.ghostBtnText}>{t('newSale')}</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
@@ -321,17 +323,17 @@ export default function CounterSaleScreen({ navigation, route }: any) {
     <View style={[s.screen, { paddingTop: insets.top }]}>
       <View style={s.header}>
         <View style={{ flex: 1 }}>
-          <Text style={s.title}>Counter Sale</Text>
+          <Text style={s.title}>{t('counterSale')}</Text>
           <Text style={s.subtitle}>{user?.shopName || 'Shop'}</Text>
         </View>
         <TouchableOpacity style={s.headerLink} onPress={() => navigation.navigate('InvoiceList')}>
-          <Text style={s.headerLinkText}>Bills</Text>
+          <Text style={s.headerLinkText}>{t('billsTotal')}</Text>
         </TouchableOpacity>
       </View>
 
       <TextInput
         style={s.search}
-        placeholder="Search by name or SKU"
+        placeholder={t('searchByNameOrSku')}
         placeholderTextColor={COLORS.muted}
         value={search}
         onChangeText={setSearch}
@@ -348,7 +350,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
           style={[s.chip, category === 'all' && s.chipActive]}
           onPress={() => setCategory('all')}
         >
-          <Text style={[s.chipText, category === 'all' && s.chipTextActive]}>All</Text>
+          <Text style={[s.chipText, category === 'all' && s.chipTextActive]}>{t('allFilter')}</Text>
         </TouchableOpacity>
         {PRODUCT_CATEGORIES.map((c) => (
           <TouchableOpacity
@@ -393,7 +395,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
       {itemCount > 0 && (
         <View style={[s.cartBar, { paddingBottom: insets.bottom + SPACING.md }]}>
           <TouchableOpacity onPress={confirmDiscard} style={s.cartClear}>
-            <Text style={s.cartClearText}>Clear</Text>
+            <Text style={s.cartClearText}>{t('clear')}</Text>
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
             <Text style={s.cartCount}>{itemCount} item{itemCount === 1 ? '' : 's'}</Text>
@@ -411,7 +413,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
           <View style={[s.sheet, { paddingBottom: insets.bottom + SPACING.lg }]}>
             <View style={s.sheetGrip} />
             <ScrollView keyboardShouldPersistTaps="handled">
-              <Text style={s.sheetTitle}>Checkout</Text>
+              <Text style={s.sheetTitle}>{t('checkout')}</Text>
 
               {draftLines.map((line) => (
                 <View key={`${line.productKey}-${line.variantKey ?? ''}`} style={s.lineRow}>
@@ -423,7 +425,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
 
               <View style={s.totalsBox}>
                 <View style={s.totalLine}>
-                  <Text style={s.totalLabel}>Taxable value</Text>
+                  <Text style={s.totalLabel}>{t('taxableValue')}</Text>
                   <Text style={s.totalValue}>₹{inr(totals.taxableTotal, 2)}</Text>
                 </View>
                 {interState ? (
@@ -445,29 +447,29 @@ export default function CounterSaleScreen({ navigation, route }: any) {
                 )}
                 {totals.roundOff !== 0 && (
                   <View style={s.totalLine}>
-                    <Text style={s.totalLabel}>Round off</Text>
+                    <Text style={s.totalLabel}>{t('roundOff')}</Text>
                     <Text style={s.totalValue}>
                       {totals.roundOff > 0 ? '+' : '−'}₹{inr(Math.abs(totals.roundOff), 2)}
                     </Text>
                   </View>
                 )}
                 <View style={[s.totalLine, s.grandLine]}>
-                  <Text style={s.grandLabel}>Total</Text>
+                  <Text style={s.grandLabel}>{t('totalPay')}</Text>
                   <Text style={s.grandValue}>₹{inr(totals.grandTotal)}</Text>
                 </View>
               </View>
 
-              <Text style={s.fieldLabel}>Customer</Text>
+              <Text style={s.fieldLabel}>{t('customer')}</Text>
               <BufferedTextInput
                 style={s.input}
-                placeholder="Name (optional)"
+                placeholder={t('nameOptional')}
                 placeholderTextColor={COLORS.muted}
                 value={cart.customerName}
                 onChangeText={(v) => dispatch(setCustomerName(v))}
               />
               <BufferedTextInput
                 style={s.input}
-                placeholder="Phone (optional)"
+                placeholder={t('phoneOptional')}
                 placeholderTextColor={COLORS.muted}
                 keyboardType="phone-pad"
                 value={cart.customerPhone}
@@ -475,19 +477,17 @@ export default function CounterSaleScreen({ navigation, route }: any) {
               />
               <BufferedTextInput
                 style={s.input}
-                placeholder="GSTIN — for a business customer"
+                placeholder={t('gstinForBusiness')}
                 placeholderTextColor={COLORS.muted}
                 autoCapitalize="characters"
                 value={cart.customerGstin}
                 onChangeText={(v) => dispatch(setCustomerGstin(v))}
               />
               {interState && (
-                <Text style={s.hint}>
-                  That GSTIN is from another state, so this bill carries IGST.
-                </Text>
+                <Text style={s.hint}>{t('igstNote')}</Text>
               )}
 
-              <Text style={s.fieldLabel}>Payment</Text>
+              <Text style={s.fieldLabel}>{t('payment')}</Text>
               <View style={s.modeRow}>
                 {(['cash', 'upi', 'card', 'credit', 'split'] as PaymentMode[]).map((mode) => (
                   <TouchableOpacity
@@ -505,7 +505,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
               {paymentMode === 'split' && (
                 <View style={s.splitRow}>
                   <BufferedTextInput
-                    style={[s.input, s.splitInput]} placeholder="Cash" keyboardType="numeric"
+                    style={[s.input, s.splitInput]} placeholder={t('payCash')} keyboardType="numeric"
                     placeholderTextColor={COLORS.muted} value={splitCash} onChangeText={setSplitCash}
                   />
                   <BufferedTextInput
@@ -513,7 +513,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
                     placeholderTextColor={COLORS.muted} value={splitUpi} onChangeText={setSplitUpi}
                   />
                   <BufferedTextInput
-                    style={[s.input, s.splitInput]} placeholder="Card" keyboardType="numeric"
+                    style={[s.input, s.splitInput]} placeholder={t('payCard')} keyboardType="numeric"
                     placeholderTextColor={COLORS.muted} value={splitCard} onChangeText={setSplitCard}
                   />
                 </View>
@@ -527,7 +527,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
 
               <BufferedTextInput
                 style={[s.input, { marginTop: SPACING.md }]}
-                placeholder="Note on the bill (optional)"
+                placeholder={t('noteOnBill')}
                 placeholderTextColor={COLORS.muted}
                 value={cart.notes}
                 onChangeText={(v) => dispatch(setCartNotes(v))}
@@ -543,7 +543,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
                   : <Text style={s.primaryBtnText}>Save bill · ₹{inr(totals.grandTotal)}</Text>}
               </TouchableOpacity>
               <TouchableOpacity style={s.ghostBtn} onPress={() => setCheckoutOpen(false)}>
-                <Text style={s.ghostBtnText}>Back to counter</Text>
+                <Text style={s.ghostBtnText}>{t('backToCounter')}</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>

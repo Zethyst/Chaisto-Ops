@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput,
   Modal, ActivityIndicator, RefreshControl, ScrollView,
@@ -16,6 +17,7 @@ import { haptics } from '../utils/haptics';
 type Shop = { id: string; name: string };
 
 export default function InventoryManagementScreen() {
+  const { t } = useLanguage();
   const { user } = useSelector((s: RootState) => s.auth);
   // One role: everyone who signs in can add stock and record a delivery.
   const canEdit = true;
@@ -152,8 +154,8 @@ export default function InventoryManagementScreen() {
     return (
       <View style={styles.center}>
         <Text style={styles.emptyIcon}>📦</Text>
-        <Text style={styles.emptyTitle}>No shop assigned</Text>
-        <Text style={styles.emptySub}>Contact your admin to assign you to a shop.</Text>
+        <Text style={styles.emptyTitle}>{t('noShopAssigned')}</Text>
+        <Text style={styles.emptySub}>{t('noShopHelp')}</Text>
       </View>
     );
   }
@@ -184,12 +186,12 @@ export default function InventoryManagementScreen() {
 
       {/* Stats bar */}
       <View style={styles.statsBar}>
-        <StatChip label="Total" value={items.length} color={COLORS.info} />
-        <StatChip label="Low Stock" value={items.filter((i) => stockLevel(i) === 'low').length} color={COLORS.danger} />
+        <StatChip label={t('totalPay')} value={items.length} color={COLORS.info} />
+        <StatChip label={t('lowStock')} value={items.filter((i) => stockLevel(i) === 'low').length} color={COLORS.danger} />
         <StatChip label="OK" value={items.filter((i) => stockLevel(i) === 'ok').length} color={COLORS.success} />
         {canEdit && (
           <TouchableOpacity style={styles.addItemBtn} onPress={() => { haptics.medium(); setAddError(null); setShowAddModal(true); }}>
-            <Text style={styles.addItemText}>+ Add Item</Text>
+            <Text style={styles.addItemText}>{t('addItem')}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -205,7 +207,7 @@ export default function InventoryManagementScreen() {
           ListEmptyComponent={
             <View style={styles.center}>
               <Text style={styles.emptyIcon}>📦</Text>
-              <Text style={styles.emptyTitle}>No inventory items</Text>
+              <Text style={styles.emptyTitle}>{t('noInventoryItems')}</Text>
               {canEdit && <Text style={styles.emptySub}>Tap "+ Add Item" to create inventory</Text>}
             </View>
           }
@@ -239,7 +241,7 @@ export default function InventoryManagementScreen() {
 
                 {canEdit && (
                   <TouchableOpacity style={styles.supplyBtn} onPress={() => { haptics.light(); setSupplyError(null); setSupplyItem(item); }}>
-                    <Text style={styles.supplyBtnText}>+ Record Supply</Text>
+                    <Text style={styles.supplyBtnText}>{t('addRecordSupply')}</Text>
                   </TouchableOpacity>
                 )}
 
@@ -266,14 +268,14 @@ export default function InventoryManagementScreen() {
           <View style={styles.modalBackdrop}>
             <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
           <View style={styles.modal}>
-            <Text style={styles.modalTitle}>Record Supply</Text>
+            <Text style={styles.modalTitle}>{t('recordSupply')}</Text>
             <Text style={styles.modalSub}>{supplyItem?.name} · {supplyItem?.unit}</Text>
             {supplyError && (
               <View style={styles.errorBanner}>
                 <Text style={styles.errorBannerText}>⚠️ {supplyError}</Text>
               </View>
             )}
-            <Text style={styles.fieldLabel}>Quantity received</Text>
+            <Text style={styles.fieldLabel}>{t('quantityReceived')}</Text>
             <TextInput
               style={styles.fieldInput}
               keyboardType="decimal-pad"
@@ -287,16 +289,16 @@ export default function InventoryManagementScreen() {
               style={[styles.fieldInput, { height: 72, textAlignVertical: 'top', paddingTop: SPACING.sm }]}
               value={supplyNote}
               onChangeText={setSupplyNote}
-              placeholder="Supplier name, invoice #..."
+              placeholder={t('supplierPlaceholder')}
               placeholderTextColor={COLORS.muted}
               multiline
             />
             <View style={styles.modalBtns}>
               <TouchableOpacity style={styles.modalCancel} onPress={closeSupply}>
-                <Text style={styles.modalCancelText}>Cancel</Text>
+                <Text style={styles.modalCancelText}>{t('cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.modalConfirm} onPress={handleSupply} disabled={supplyLoading}>
-                {supplyLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.modalConfirmText}>Confirm</Text>}
+                {supplyLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.modalConfirmText}>{t('confirm')}</Text>}
               </TouchableOpacity>
             </View>
           </View>
@@ -319,9 +321,9 @@ export default function InventoryManagementScreen() {
             <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <View style={styles.addModal}>
           <View style={styles.addModalHeader}>
-            <Text style={styles.modalTitle}>Add Inventory Item</Text>
+            <Text style={styles.modalTitle}>{t('addInventoryItem')}</Text>
             <TouchableOpacity onPress={() => setShowAddModal(false)}>
-              <Text style={{ color: COLORS.primary, fontWeight: '600' }}>Close</Text>
+              <Text style={{ color: COLORS.primary, fontWeight: '600' }}>{t('close')}</Text>
             </TouchableOpacity>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: SPACING.xl }}>
@@ -330,12 +332,12 @@ export default function InventoryManagementScreen() {
                 <Text style={styles.errorBannerText}>⚠️ {addError}</Text>
               </View>
             )}
-            <AddField label="Item Name *" value={newName} onChange={setNewName} placeholder={'e.g. PVC Pipe 1"'} />
-            <AddField label="Unit *" value={newUnit} onChange={setNewUnit} placeholder="litres / kg / count" />
-            <AddField label="Min. Threshold *" value={newThreshold} onChange={setNewThreshold} placeholder="0" numeric />
-            <AddField label="Opening Stock" value={newStock} onChange={setNewStock} placeholder="0" numeric />
+            <AddField label={t('itemNameRequired')} value={newName} onChange={setNewName} placeholder={'e.g. PVC Pipe 1"'} />
+            <AddField label={t('unitRequired')} value={newUnit} onChange={setNewUnit} placeholder={t('unitHint')} />
+            <AddField label={t('minThresholdRequired')} value={newThreshold} onChange={setNewThreshold} placeholder="0" numeric />
+            <AddField label={t('openingStock')} value={newStock} onChange={setNewStock} placeholder="0" numeric />
             <TouchableOpacity style={styles.createItemBtn} onPress={handleAddItem} disabled={addLoading}>
-              {addLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.createItemText}>Create Item</Text>}
+              {addLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.createItemText}>{t('createItem')}</Text>}
             </TouchableOpacity>
           </ScrollView>
         </View>

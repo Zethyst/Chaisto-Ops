@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   ActivityIndicator, RefreshControl, Dimensions,
@@ -26,6 +27,7 @@ const chartConfig = {
 };
 
 export default function AnalyticsScreen() {
+  const { t } = useLanguage();
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -99,43 +101,43 @@ export default function AnalyticsScreen() {
       {/* KPI Grid */}
       <View style={styles.kpiGrid}>
         <KpiCard
-          label="Bills Raised" icon="🧾"
+          label={t('billsRaised')} icon="🧾"
           value={String(data?.summary.invoiceCount ?? 0)}
           sub={`₹${Math.round(data?.summary.avgInvoiceValue ?? 0).toLocaleString('en-IN')} average`}
           color={COLORS.primary}
         />
         <KpiCard
-          label="Billed" icon="📈"
+          label={t('billed')} icon="📈"
           value={`₹${Math.round(data?.summary.totalRevenue ?? 0).toLocaleString('en-IN')}`}
           sub={`₹${Math.round(data?.summary.discountTotal ?? 0).toLocaleString('en-IN')} discounted`}
           color={COLORS.primary}
         />
         <KpiCard
-          label="Revenue" icon="💰"
+          label={t('revenueTotal')} icon="💰"
           value={`₹${Math.round(data?.summary.totalRevenue ?? 0).toLocaleString('en-IN')}`}
           sub={`₹${Math.round((data?.summary.totalRevenue ?? 0) / Math.max(data?.summary.tradingDays ?? 1, 1))} a day`}
           color={COLORS.success}
         />
         <KpiCard
-          label="UPI Share" icon="📱"
+          label={t('upiShare')} icon="📱"
           value={`${upiPct}%`}
           sub={`₹${Math.round(data?.summary.totalUPI ?? 0).toLocaleString('en-IN')} via UPI`}
           color={COLORS.info}
         />
         <KpiCard
-          label="Udhaar Due" icon="📒"
+          label={t('udhaarDue')} icon="📒"
           value={`₹${Math.round(data?.summary.creditOutstanding ?? 0).toLocaleString('en-IN')}`}
           sub="still to collect"
           color={COLORS.warning}
         />
         <KpiCard
-          label="GST Collected" icon="🧮"
+          label={t('gstCollected')} icon="🧮"
           value={`₹${Math.round(data?.summary.gstCollected ?? 0).toLocaleString('en-IN')}`}
           sub="on the bills raised"
           color={COLORS.info}
         />
         <KpiCard
-          label="Taxable Value" icon="📄"
+          label={t('taxableValueCaps')} icon="📄"
           value={`₹${Math.round(data?.summary.taxableTotal ?? 0).toLocaleString('en-IN')}`}
           sub="before GST"
           color={COLORS.medium}
@@ -175,19 +177,19 @@ export default function AnalyticsScreen() {
 
       {/* Payment Breakdown */}
       <View style={styles.payCard}>
-        <Text style={styles.cardTitle}>Payment Breakdown</Text>
+        <Text style={styles.cardTitle}>{t('paymentBreakdown')}</Text>
         <View style={styles.payRow}>
           <PayBar label="UPI" amount={data?.summary.totalUPI ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.info} />
-          <PayBar label="Cash" amount={data?.summary.totalCash ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.warning} />
-          <PayBar label="Card" amount={data?.summary.totalCard ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.success} />
-          <PayBar label="Udhaar" amount={data?.summary.creditGiven ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.danger} />
+          <PayBar label={t('payCash')} amount={data?.summary.totalCash ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.warning} />
+          <PayBar label={t('payCard')} amount={data?.summary.totalCard ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.success} />
+          <PayBar label={t('udhaar')} amount={data?.summary.creditGiven ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.danger} />
         </View>
       </View>
 
       {/* What is actually moving */}
       {(data?.topProducts?.length ?? 0) > 0 && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Top Selling Lines</Text>
+          <Text style={styles.sectionTitle}>{t('topSellingLines')}</Text>
           <View style={styles.leaderboard}>
             {data!.topProducts.map((product, i) => (
               <View key={product.sku} style={styles.leaderRow}>

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput,  ActivityIndicator, RefreshControl, Modal,
@@ -35,6 +36,7 @@ const REASONS = ['damaged', 'broken', 'rusted', 'returned', 'expired', 'theft', 
 
 
 export default function WastageLogScreen() {
+  const { t } = useLanguage();
   const { user } = useSelector((s: RootState) => s.auth);
   const { canPickShop, shops, selectedShopId, setSelectedShopId, missingShopMessage } = useLoggingShop();
 
@@ -117,7 +119,7 @@ export default function WastageLogScreen() {
       >
         <View style={styles.header}>
           <View>
-            <Text style={styles.headerTitle}>Wastage Log</Text>
+            <Text style={styles.headerTitle}>{t('screenWastage')}</Text>
             <Text style={styles.headerSub}>{monthLabel(month)}</Text>
           </View>
           <TouchableOpacity
@@ -129,7 +131,7 @@ export default function WastageLogScreen() {
               setShowForm(true);
             }}
           >
-            <Text style={styles.addBtnText}>+ Log</Text>
+            <Text style={styles.addBtnText}>{t('logEntry')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -189,7 +191,7 @@ export default function WastageLogScreen() {
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Log Wastage</Text>
+            <Text style={styles.modalTitle}>{t('logWastage')}</Text>
 
             {formError && (
               <View style={styles.errorBanner}>
@@ -200,7 +202,7 @@ export default function WastageLogScreen() {
             {/* Admins have no shop of their own, so they choose one */}
             {canPickShop && shops.length > 0 && (
               <>
-                <Text style={styles.fieldLabel}>Shop</Text>
+                <Text style={styles.fieldLabel}>{t('shop')}</Text>
                 <View style={styles.shopRow}>
                   {shops.map((st) => (
                     <TouchableOpacity
@@ -217,11 +219,11 @@ export default function WastageLogScreen() {
               </>
             )}
 
-            <Text style={styles.fieldLabel}>Date</Text>
+            <Text style={styles.fieldLabel}>{t('date')}</Text>
             <DateStrip value={entryDate} onChange={setEntryDate} month={month} />
             <View style={{ height: SPACING.md }} />
 
-            <Text style={styles.fieldLabel}>Item</Text>
+            <Text style={styles.fieldLabel}>{t('item')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: SPACING.lg }}>
               {ITEMS.map((item) => (
                 <TouchableOpacity
@@ -247,7 +249,7 @@ export default function WastageLogScreen() {
               placeholderTextColor={COLORS.muted}
             />
 
-            <Text style={styles.fieldLabel}>Reason</Text>
+            <Text style={styles.fieldLabel}>{t('reason')}</Text>
             <View style={styles.reasonRow}>
               {REASONS.map((r) => (
                 <TouchableOpacity
@@ -265,16 +267,16 @@ export default function WastageLogScreen() {
               style={styles.input}
               value={notes}
               onChangeText={setNotes}
-              placeholder="Any additional notes"
+              placeholder={t('anyAdditionalNotes')}
               placeholderTextColor={COLORS.muted}
             />
 
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowForm(false)}>
-                <Text style={styles.cancelText}>Cancel</Text>
+                <Text style={styles.cancelText}>{t('cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.saveBtn, saving && { opacity: 0.6 }]} onPress={handleSave} disabled={saving}>
-                {saving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.saveBtnText}>Save</Text>}
+                {saving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.saveBtnText}>{t('save')}</Text>}
               </TouchableOpacity>
             </View>
           </View>

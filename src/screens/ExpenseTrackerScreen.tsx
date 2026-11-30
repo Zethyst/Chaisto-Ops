@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput,  ActivityIndicator, RefreshControl, Modal,
@@ -21,6 +22,7 @@ import DateStrip, { defaultDayFor } from '../components/DateStrip';
 
 
 export default function ExpenseTrackerScreen({ navigation }: any) {
+  const { t } = useLanguage();
   const { user } = useSelector((s: RootState) => s.auth);
   const { canPickShop, shops, selectedShopId, setSelectedShopId, missingShopMessage } = useLoggingShop();
 
@@ -166,14 +168,14 @@ export default function ExpenseTrackerScreen({ navigation }: any) {
         {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.headerTitle}>Expense Tracker</Text>
+            <Text style={styles.headerTitle}>{t('expenseTracker')}</Text>
             <Text style={styles.headerSub}>{monthLabel(month)}</Text>
           </View>
           <TouchableOpacity
             style={styles.addBtn}
             onPress={() => { openNew(); setEntryDate(defaultDayFor(month)); }}
           >
-            <Text style={styles.addBtnText}>+ Log</Text>
+            <Text style={styles.addBtnText}>{t('logEntry')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -194,7 +196,7 @@ export default function ExpenseTrackerScreen({ navigation }: any) {
         </View>
 
         {/* List */}
-        <Text style={styles.sectionTitle}>Entries</Text>
+        <Text style={styles.sectionTitle}>{t('entries')}</Text>
         {expenses.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={{ fontSize: 40 }}>💸</Text>
@@ -224,10 +226,10 @@ export default function ExpenseTrackerScreen({ navigation }: any) {
                   {canPickShop && (
                     <View style={styles.rowActions}>
                       <TouchableOpacity onPress={() => openEdit(e)}>
-                        <Text style={styles.editBtn}>Edit</Text>
+                        <Text style={styles.editBtn}>{t('edit')}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity onPress={() => handleDelete(eid)}>
-                        <Text style={styles.deleteBtn}>Delete</Text>
+                        <Text style={styles.deleteBtn}>{t('delete')}</Text>
                       </TouchableOpacity>
                     </View>
                   )}
@@ -256,7 +258,7 @@ export default function ExpenseTrackerScreen({ navigation }: any) {
             {/* Admins have no shop of their own, so they choose one */}
             {!editing && canPickShop && shops.length > 0 && (
               <>
-                <Text style={styles.fieldLabel}>Shop</Text>
+                <Text style={styles.fieldLabel}>{t('shop')}</Text>
                 <View style={styles.shopRow}>
                   {shops.map((st) => (
                     <TouchableOpacity
@@ -273,11 +275,11 @@ export default function ExpenseTrackerScreen({ navigation }: any) {
               </>
             )}
 
-            <Text style={styles.fieldLabel}>Date</Text>
+            <Text style={styles.fieldLabel}>{t('date')}</Text>
             <DateStrip value={entryDate} onChange={setEntryDate} month={month} />
             <View style={{ height: SPACING.md }} />
 
-            <Text style={styles.fieldLabel}>Category</Text>
+            <Text style={styles.fieldLabel}>{t('category')}</Text>
             <View style={styles.catGrid}>
               {CATEGORIES.map((c) => (
                 <TouchableOpacity
@@ -297,7 +299,7 @@ export default function ExpenseTrackerScreen({ navigation }: any) {
               value={amount}
               onChangeText={setAmount}
               keyboardType="numeric"
-              placeholder="e.g. 150"
+              placeholder={t('egAmount')}
               placeholderTextColor={COLORS.muted}
             />
 
@@ -306,16 +308,16 @@ export default function ExpenseTrackerScreen({ navigation }: any) {
               style={styles.input}
               value={description}
               onChangeText={setDescription}
-              placeholder="e.g. Gas cylinder refill"
+              placeholder={t('egExpense')}
               placeholderTextColor={COLORS.muted}
             />
 
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn} onPress={closeForm}>
-                <Text style={styles.cancelText}>Cancel</Text>
+                <Text style={styles.cancelText}>{t('cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.saveBtn, saving && { opacity: 0.6 }]} onPress={handleSave} disabled={saving}>
-                {saving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.saveBtnText}>Save</Text>}
+                {saving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.saveBtnText}>{t('save')}</Text>}
               </TouchableOpacity>
             </View>
           </View>

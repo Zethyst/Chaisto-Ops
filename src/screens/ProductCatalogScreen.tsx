@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal,
   ActivityIndicator, Switch, TextInput,
@@ -41,6 +42,7 @@ const blankDraft = () => ({
 });
 
 export default function ProductCatalogScreen({ navigation }: any) {
+  const { t } = useLanguage();
   const dispatch = useDispatch<AppDispatch>();
   const insets = useSafeAreaInsets();
   const user = useSelector((st: RootState) => st.auth.user);
@@ -159,7 +161,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
           <Text style={s.backText}>‹</Text>
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={s.title}>Product Catalogue</Text>
+          <Text style={s.title}>{t('productCatalogue')}</Text>
           <Text style={s.subtitle}>
             {stats.active} of {stats.total} on sale
             {stats.avgMargin != null ? ` · ${stats.avgMargin.toFixed(0)}% average margin` : ''}
@@ -176,7 +178,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
 
       <TextInput
         style={s.search}
-        placeholder="Search by name or SKU"
+        placeholder={t('searchByNameOrSku')}
         placeholderTextColor={COLORS.muted}
         value={search}
         onChangeText={setSearch}
@@ -185,7 +187,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipScroll} contentContainerStyle={s.chipRow}>
         <TouchableOpacity style={[s.chip, category === 'all' && s.chipActive]} onPress={() => setCategory('all')}>
-          <Text style={[s.chipText, category === 'all' && s.chipTextActive]}>All</Text>
+          <Text style={[s.chipText, category === 'all' && s.chipTextActive]}>{t('allFilter')}</Text>
         </TouchableOpacity>
         {PRODUCT_CATEGORIES.map((c) => (
           <TouchableOpacity
@@ -201,7 +203,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
       <ScrollView contentContainerStyle={{ padding: SPACING.lg, paddingBottom: insets.bottom + 140 }}>
         {!!suggestions?.length && (
           <View style={s.aiCard}>
-            <Text style={s.aiTitle}>Suggested rate changes</Text>
+            <Text style={s.aiTitle}>{t('suggestedRateChanges')}</Text>
             {suggestions.map((sug) => (
               <View key={sug.sku} style={s.aiRow}>
                 <View style={{ flex: 1 }}>
@@ -216,7 +218,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
               </View>
             ))}
             <TouchableOpacity onPress={() => setSuggestions(null)}>
-              <Text style={s.aiDismiss}>Dismiss</Text>
+              <Text style={s.aiDismiss}>{t('dismiss')}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -245,17 +247,17 @@ export default function ProductCatalogScreen({ navigation }: any) {
 
               <View style={s.priceRow}>
                 <View>
-                  <Text style={s.priceLabel}>Sells at</Text>
+                  <Text style={s.priceLabel}>{t('sellsAt')}</Text>
                   <Text style={s.price}>₹{inr(pricePerStockUnit(product))} / {product.unit}</Text>
                 </View>
                 <View>
-                  <Text style={s.priceLabel}>Costs</Text>
+                  <Text style={s.priceLabel}>{t('costs')}</Text>
                   <Text style={s.cost}>
                     {product.costPrice ? `₹${inr(product.costPrice)}` : '—'}
                   </Text>
                 </View>
                 <View>
-                  <Text style={s.priceLabel}>Margin</Text>
+                  <Text style={s.priceLabel}>{t('margin')}</Text>
                   <Text style={[
                     s.margin,
                     margin != null && margin < 10 && { color: COLORS.danger },
@@ -277,7 +279,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
 
               <View style={s.cardActions}>
                 <TouchableOpacity style={s.action} onPress={() => setEditing(product)}>
-                  <Text style={s.actionText}>Edit</Text>
+                  <Text style={s.actionText}>{t('edit')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.action} onPress={() => confirmRemove(product)}>
                   <Text style={[s.actionText, { color: COLORS.danger }]}>
@@ -300,10 +302,10 @@ export default function ProductCatalogScreen({ navigation }: any) {
         <TouchableOpacity style={s.footerGhost} onPress={askAi} disabled={askingAi}>
           {askingAi
             ? <ActivityIndicator color={COLORS.primaryDark} />
-            : <Text style={s.footerGhostText}>Suggest rates</Text>}
+            : <Text style={s.footerGhostText}>{t('suggestRates')}</Text>}
         </TouchableOpacity>
         <TouchableOpacity style={s.footerGhost} onPress={() => setAdding(true)}>
-          <Text style={s.footerGhostText}>+ Add</Text>
+          <Text style={s.footerGhostText}>{t('addShort')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[s.footerPrimary, isSaving && s.disabled]}
@@ -312,7 +314,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
         >
           {isSaving
             ? <ActivityIndicator color={COLORS.white} />
-            : <Text style={s.footerPrimaryText}>Save catalogue</Text>}
+            : <Text style={s.footerPrimaryText}>{t('saveCatalogue')}</Text>}
         </TouchableOpacity>
       </View>
 
@@ -321,7 +323,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
         <View style={s.backdrop}>
           <View style={[s.sheet, { paddingBottom: insets.bottom + SPACING.lg }]}>
             <ScrollView keyboardShouldPersistTaps="handled">
-              <Text style={s.sheetTitle}>Add a product</Text>
+              <Text style={s.sheetTitle}>{t('addAProduct')}</Text>
 
               <BufferedTextInput
                 style={s.input} placeholder={'Name, e.g. Brass Hinge 3"'}
@@ -329,29 +331,29 @@ export default function ProductCatalogScreen({ navigation }: any) {
                 value={draft.name} onChangeText={(v) => setDraft({ ...draft, name: v })}
               />
               <BufferedTextInput
-                style={s.input} placeholder="SKU (left blank, one is generated)"
+                style={s.input} placeholder={t('skuHelp')}
                 placeholderTextColor={COLORS.muted} autoCapitalize="characters"
                 value={draft.sku} onChangeText={(v) => setDraft({ ...draft, sku: v })}
               />
               <View style={s.pairRow}>
                 <BufferedTextInput
-                  style={[s.input, { flex: 1 }]} placeholder="Selling rate ₹" keyboardType="numeric"
+                  style={[s.input, { flex: 1 }]} placeholder={t('sellingRateRupees')} keyboardType="numeric"
                   placeholderTextColor={COLORS.muted}
                   value={draft.price} onChangeText={(v) => setDraft({ ...draft, price: v })}
                 />
                 <BufferedTextInput
-                  style={[s.input, { flex: 1 }]} placeholder="Cost ₹" keyboardType="numeric"
+                  style={[s.input, { flex: 1 }]} placeholder={t('costRupees')} keyboardType="numeric"
                   placeholderTextColor={COLORS.muted}
                   value={draft.costPrice} onChangeText={(v) => setDraft({ ...draft, costPrice: v })}
                 />
               </View>
               <BufferedTextInput
-                style={s.input} placeholder="HSN code (for a GST bill)"
+                style={s.input} placeholder={t('hsnCodeHelp')}
                 placeholderTextColor={COLORS.muted} keyboardType="numeric"
                 value={draft.hsn} onChangeText={(v) => setDraft({ ...draft, hsn: v })}
               />
 
-              <Text style={s.pickerLabel}>Sold by</Text>
+              <Text style={s.pickerLabel}>{t('soldBy')}</Text>
               <View style={s.pickerRow}>
                 {PRODUCT_UNITS.map((u) => (
                   <TouchableOpacity
@@ -364,7 +366,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                 ))}
               </View>
 
-              <Text style={s.pickerLabel}>Category</Text>
+              <Text style={s.pickerLabel}>{t('category')}</Text>
               <View style={s.pickerRow}>
                 {PRODUCT_CATEGORIES.map((c) => (
                   <TouchableOpacity
@@ -379,7 +381,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                 ))}
               </View>
 
-              <Text style={s.pickerLabel}>GST slab</Text>
+              <Text style={s.pickerLabel}>{t('gstSlab')}</Text>
               <View style={s.pickerRow}>
                 {GST_RATES.map((rate) => (
                   <TouchableOpacity
@@ -393,10 +395,10 @@ export default function ProductCatalogScreen({ navigation }: any) {
               </View>
 
               <TouchableOpacity style={s.footerPrimary} onPress={handleAdd}>
-                <Text style={s.footerPrimaryText}>Add to catalogue</Text>
+                <Text style={s.footerPrimaryText}>{t('addToCatalogue')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={s.ghostBtn} onPress={() => setAdding(false)}>
-                <Text style={s.ghostBtnText}>Cancel</Text>
+                <Text style={s.ghostBtnText}>{t('cancel')}</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -412,7 +414,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                 <Text style={s.sheetTitle}>{editing.name}</Text>
 
                 <BufferedTextInput
-                  style={s.input} placeholder="Name" placeholderTextColor={COLORS.muted}
+                  style={s.input} placeholder={t('name')} placeholderTextColor={COLORS.muted}
                   value={editing.name}
                   onChangeText={(v) => {
                     setEditing({ ...editing, name: v });
@@ -421,7 +423,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                 />
                 <View style={s.pairRow}>
                   <BufferedTextInput
-                    style={[s.input, { flex: 1 }]} placeholder="Rate ₹" keyboardType="numeric"
+                    style={[s.input, { flex: 1 }]} placeholder={t('rateRupees')} keyboardType="numeric"
                     placeholderTextColor={COLORS.muted}
                     value={editing.price ? String(editing.price) : ''}
                     onChangeText={(v) => {
@@ -431,7 +433,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                     }}
                   />
                   <BufferedTextInput
-                    style={[s.input, { flex: 1 }]} placeholder="Cost ₹" keyboardType="numeric"
+                    style={[s.input, { flex: 1 }]} placeholder={t('costRupees')} keyboardType="numeric"
                     placeholderTextColor={COLORS.muted}
                     value={editing.costPrice ? String(editing.costPrice) : ''}
                     onChangeText={(v) => {
@@ -442,7 +444,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                   />
                 </View>
                 <BufferedTextInput
-                  style={s.input} placeholder="HSN code" placeholderTextColor={COLORS.muted}
+                  style={s.input} placeholder={t('hsnCode')} placeholderTextColor={COLORS.muted}
                   keyboardType="numeric"
                   value={editing.hsn ?? ''}
                   onChangeText={(v) => {
@@ -451,7 +453,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                   }}
                 />
 
-                <Text style={s.pickerLabel}>GST slab</Text>
+                <Text style={s.pickerLabel}>{t('gstSlab')}</Text>
                 <View style={s.pickerRow}>
                   {GST_RATES.map((rate) => (
                     <TouchableOpacity
@@ -471,7 +473,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
 
                 <View style={s.switchRow}>
                   <View style={{ flex: 1 }}>
-                    <Text style={s.switchLabel}>Sold in pack sizes</Text>
+                    <Text style={s.switchLabel}>{t('soldInPacks')}</Text>
                     <Text style={s.switchHint}>
                       Loose and by the box, priced separately but counted against one stock figure.
                     </Text>
@@ -490,7 +492,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                 {editing.variants?.map((variant) => (
                   <View key={variant.key} style={s.pairRow}>
                     <BufferedTextInput
-                      style={[s.input, { flex: 1.4 }]} placeholder="Pack name"
+                      style={[s.input, { flex: 1.4 }]} placeholder={t('packName')}
                       placeholderTextColor={COLORS.muted}
                       value={variant.name}
                       onChangeText={(v) => dispatch(updateProductVariant({
@@ -512,10 +514,10 @@ export default function ProductCatalogScreen({ navigation }: any) {
                   style={s.footerPrimary}
                   onPress={() => { setEditing(null); persist(); }}
                 >
-                  <Text style={s.footerPrimaryText}>Save catalogue</Text>
+                  <Text style={s.footerPrimaryText}>{t('saveCatalogue')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.ghostBtn} onPress={() => setEditing(null)}>
-                  <Text style={s.ghostBtnText}>Done</Text>
+                  <Text style={s.ghostBtnText}>{t('done')}</Text>
                 </TouchableOpacity>
               </ScrollView>
             )}

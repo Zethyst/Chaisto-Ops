@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useLanguage } from '../i18n';
 import {
   TextInputProps,
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
@@ -23,6 +24,7 @@ interface Shop {
 const EMPTY_FORM = { name: '', address: '', latitude: '', longitude: '', phone: '', gstin: '' };
 
 export default function ShopManagementScreen() {
+  const { t } = useLanguage();
   const [shops, setShops] = useState<Shop[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -147,11 +149,11 @@ export default function ShopManagementScreen() {
     <View style={styles.container}>
       {/* Stats bar */}
       <View style={styles.statsBar}>
-        <StatPill label="Total" value={shops.length} color={COLORS.primary} />
-        <StatPill label="Active" value={shops.filter((s) => s.isActive !== false).length} color={COLORS.success} />
-        <StatPill label="Inactive" value={shops.filter((s) => s.isActive === false).length} color={COLORS.muted} />
+        <StatPill label={t('totalPay')} value={shops.length} color={COLORS.primary} />
+        <StatPill label={t('statusActive')} value={shops.filter((s) => s.isActive !== false).length} color={COLORS.success} />
+        <StatPill label={t('statusInactive')} value={shops.filter((s) => s.isActive === false).length} color={COLORS.muted} />
         <TouchableOpacity style={styles.addBtn} onPress={openCreate}>
-          <Text style={styles.addBtnText}>+ Add Shop</Text>
+          <Text style={styles.addBtnText}>{t('addShop')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -162,7 +164,7 @@ export default function ShopManagementScreen() {
         {shops.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyIcon}>🏪</Text>
-            <Text style={styles.emptyTitle}>No shops yet</Text>
+            <Text style={styles.emptyTitle}>{t('noShopsYet')}</Text>
             <Text style={styles.emptySub}>Tap "+ Add Shop" to create your first location.</Text>
           </View>
         ) : (
@@ -181,11 +183,11 @@ export default function ShopManagementScreen() {
                       📍 {shop.latitude?.toFixed(4)}, {shop.longitude?.toFixed(4)}
                     </Text>
                   ) : (
-                    <Text style={[styles.shopAddress, { color: COLORS.warning }]}>⚠️ No location set</Text>
+                    <Text style={[styles.shopAddress, { color: COLORS.warning }]}>{t('noLocationSet')}</Text>
                   )}
                 </View>
                 <TouchableOpacity style={styles.editBtn} onPress={() => openEdit(shop)}>
-                  <Text style={styles.editBtnText}>Edit</Text>
+                  <Text style={styles.editBtnText}>{t('edit')}</Text>
                 </TouchableOpacity>
               </View>
 
@@ -216,7 +218,7 @@ export default function ShopManagementScreen() {
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{editingShop ? 'Edit Shop' : 'New Shop'}</Text>
             <TouchableOpacity onPress={() => setShowModal(false)}>
-              <Text style={styles.modalClose}>✕ Close</Text>
+              <Text style={styles.modalClose}>{t('closeX')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -226,16 +228,16 @@ export default function ShopManagementScreen() {
                 <Text style={styles.errorBannerText}>⚠️ {formError}</Text>
               </View>
             )}
-            <Field label="Shop Name *" value={form.name} onChangeText={(v) => setField('name', v)} placeholder="e.g. Shree Ram Hardware - Main Road" />
-            <Field label="Address" value={form.address} onChangeText={(v) => setField('address', v)} placeholder="e.g. 12A, Katra, Prayagraj" />
+            <Field label={t('shopNameRequired')} value={form.name} onChangeText={(v) => setField('name', v)} placeholder={t('egShopName')} />
+            <Field label={t('address')} value={form.address} onChangeText={(v) => setField('address', v)} placeholder={t('egAddress')} />
 
             <View style={styles.coordRow}>
               <View style={{ flex: 1 }}>
-                <Field label="Latitude *" value={form.latitude} onChangeText={(v) => setField('latitude', v)} placeholder="25.4358" keyboardType="decimal-pad" />
+                <Field label={t('latitudeRequired')} value={form.latitude} onChangeText={(v) => setField('latitude', v)} placeholder="25.4358" keyboardType="decimal-pad" />
               </View>
               <View style={{ width: SPACING.md }} />
               <View style={{ flex: 1 }}>
-                <Field label="Longitude *" value={form.longitude} onChangeText={(v) => setField('longitude', v)} placeholder="81.8463" keyboardType="decimal-pad" />
+                <Field label={t('longitudeRequired')} value={form.longitude} onChangeText={(v) => setField('longitude', v)} placeholder="81.8463" keyboardType="decimal-pad" />
               </View>
             </View>
 
@@ -248,7 +250,7 @@ export default function ShopManagementScreen() {
             </View>
 
             <Field
-              label="Phone"
+              label={t('phone')}
               value={form.phone}
               onChangeText={(v) => setField('phone', v)}
               placeholder="0532-2260100"

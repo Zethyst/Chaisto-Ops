@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   ActivityIndicator, RefreshControl,
@@ -31,6 +32,7 @@ function nextMonth(m: string): string {
 }
 
 export default function PnLReportScreen() {
+  const { t } = useLanguage();
   const { user } = useSelector((s: RootState) => s.auth);
   const [month, setMonth] = useState(() => currentMonthISO());
   const [loading, setLoading] = useState(true);
@@ -117,7 +119,7 @@ export default function PnLReportScreen() {
         <>
           {/* Profit headline card */}
           <View style={[styles.headlineCard, { borderColor: profit >= 0 ? COLORS.success : COLORS.danger }]}>
-            <Text style={styles.headlineSub}>Net Profit</Text>
+            <Text style={styles.headlineSub}>{t('netProfit')}</Text>
             <Text style={[styles.headlineAmount, { color: profit >= 0 ? COLORS.success : COLORS.danger }]}>
               {profit < 0 ? '-' : ''}₹{Math.abs(profit).toLocaleString('en-IN')}
             </Text>
@@ -126,37 +128,37 @@ export default function PnLReportScreen() {
 
           {/* KPI row */}
           <View style={styles.kpiRow}>
-            <KpiCard label="Revenue" value={`₹${revenue.toLocaleString('en-IN')}`} icon="💰" color={COLORS.success} />
-            <KpiCard label="Expenses" value={`₹${expenses.toLocaleString('en-IN')}`} icon="💸" color={COLORS.danger} />
-            <KpiCard label="Bills" value={String(invoiceCount)} icon="🧾" color={COLORS.primary} />
-            <KpiCard label="Trading Days" value={String(tradingDays)} icon="🗓️" color={COLORS.info} />
+            <KpiCard label={t('revenueTotal')} value={`₹${revenue.toLocaleString('en-IN')}`} icon="💰" color={COLORS.success} />
+            <KpiCard label={t('screenExpenses')} value={`₹${expenses.toLocaleString('en-IN')}`} icon="💸" color={COLORS.danger} />
+            <KpiCard label={t('billsTotal')} value={String(invoiceCount)} icon="🧾" color={COLORS.primary} />
+            <KpiCard label={t('tradingDays')} value={String(tradingDays)} icon="🗓️" color={COLORS.info} />
           </View>
 
           {/* P&L Statement */}
           <View style={styles.pnlCard}>
-            <Text style={styles.cardTitle}>P&L Statement</Text>
+            <Text style={styles.cardTitle}>{t('pnlStatement')}</Text>
 
-            <PnLRow label="Total Revenue" value={revenue} color={COLORS.success} />
+            <PnLRow label={t('totalRevenue')} value={revenue} color={COLORS.success} />
             <View style={styles.divider} />
 
-            <Text style={styles.subheading}>Expenses</Text>
+            <Text style={styles.subheading}>{t('screenExpenses')}</Text>
             {Object.entries(expenseBreakdown).map(([cat, amt]) => (
               <PnLRow key={cat} label={`  ${expenseCategoryLabel(cat)}`} value={-amt} color={COLORS.danger} />
             ))}
             {Object.keys(expenseBreakdown).length === 0 && (
-              <Text style={styles.noData}>No expenses logged</Text>
+              <Text style={styles.noData}>{t('noExpenses')}</Text>
             )}
-            <PnLRow label="Total Expenses" value={-expenses} color={COLORS.danger} bold />
+            <PnLRow label={t('totalExpenses')} value={-expenses} color={COLORS.danger} bold />
 
             {wastage > 0 && (
               <>
                 <View style={styles.divider} />
-                <PnLRow label="Wastage Loss" value={-wastage} color={COLORS.warning} />
+                <PnLRow label={t('wastageLoss')} value={-wastage} color={COLORS.warning} />
               </>
             )}
 
             <View style={styles.divider} />
-            <PnLRow label="Net Profit / Loss" value={profit} color={profit >= 0 ? COLORS.success : COLORS.danger} bold />
+            <PnLRow label={t('netProfitLoss')} value={profit} color={profit >= 0 ? COLORS.success : COLORS.danger} bold />
           </View>
 
           <Text style={styles.disclaimer}>
