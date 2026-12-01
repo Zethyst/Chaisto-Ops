@@ -1,6 +1,7 @@
 const https = require('https');
 const express = require('express');
 const mongoose = require('mongoose');
+const { parseSuggestions, sanitiseSuggestions } = require('../utils/priceSuggestions');
 const Invoice = require('../models/Invoice');
 const { authenticate } = require('../middleware/auth');
 const { daysAgo, yesterday } = require('../utils/date');
@@ -211,15 +212,23 @@ router.post('/price-optimize', authenticate, async (req, res) => {
     ]);
     const soldBySku = new Map(sold.map((row) => [row._id, row]));
 
-    const itemLines = products.map((item) => {
-      const row = soldBySku.get(item.sku) || { qty: 0, revenue: 0 };
-      const margin = item.costPrice
-        ? ` (costs ₹${item.costPrice})`
-        : '';
-      return `- ${item.name} [${item.sku}]: ${row.qty} ${item.unit || 'units'} sold in 30 days at ₹${item.price} each${margin}`;
-    }).join('\n');
+    // Batched, because the reply is JSON under a token budget: twenty products
+    // in one call overran max_tokens and came back cut off mid-object, with no
+    // closing bracket, which is what "Could not parse price suggestions" was.
+    // Eight at a time keeps each reply comfortably inside its budget.
+    const BATCH = 8;
+    const batches = [];
+    for (let i = 0; i < products.length; i += BATCH) batches.push(products.slice(i, i + BATCH));
 
-    const prompt = `Hardware shop catalogue with sales data (last 30 days):
+    const collected = [];
+    for (const batch of batches) {
+      const itemLines = batch.map((item) => {
+        const row = soldBySku.get(item.sku) || { qty: 0, revenue: 0 };
+        const margin = item.costPrice ? ` (costs ₹${item.costPrice})` : '';
+        return `- ${item.name} [${item.sku}]: ${row.qty} ${item.unit || 'units'} sold in 30 days at ₹${item.price} each${margin}`;
+      }).join('\n');
+
+      const prompt = `Hardware shop catalogue with sales data (last 30 days):
 ${itemLines}
 
 For each product, suggest a price adjustment. Rules:
@@ -228,15 +237,31 @@ For each product, suggest a price adjustment. Rules:
 - Fast movers priced near cost: raise towards a 20-25% margin
 - Products with no sales in 30 days: consider a small reduction to clear stock
 - Round every suggestion to the nearest ₹5
+- Keep each reason under 12 words
 
 Respond ONLY with valid JSON array, no extra text:
 [{"sku":"...","itemName":"...","currentPrice":0,"suggestedPrice":0,"reason":"one short sentence"}]`;
 
-    const raw = await callOpenAI(prompt, 'You are a retail pricing analyst for an Indian hardware shop. Respond only with the JSON array requested, no markdown, no explanation.', 768);
+      // Sized to the batch rather than fixed, so the budget grows with the ask.
+      const budget = 140 * batch.length + 120;
 
-    const jsonMatch = raw.match(/\[[\s\S]*\]/);
-    if (!jsonMatch) return res.status(500).json({ error: 'Could not parse price suggestions' });
-    const suggestions = JSON.parse(jsonMatch[0]);
+      try {
+        const raw = await callOpenAI(
+          prompt,
+          'You are a retail pricing analyst for an Indian hardware shop. Respond only with the JSON array requested, no markdown, no explanation.',
+          budget,
+        );
+        collected.push(...parseSuggestions(raw));
+      } catch (err) {
+        // One batch failing should not lose the ones that worked.
+        console.error('[AI price-optimize] batch failed', err.message);
+      }
+    }
+
+    const suggestions = sanitiseSuggestions(collected, products);
+    if (!suggestions.length) {
+      return res.status(502).json({ error: 'The pricing service did not return any usable suggestions' });
+    }
     res.json({ suggestions });
   } catch (err) {
     console.error('[AI price-optimize]', err.message);
