@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLanguage } from '../i18n';
+import type { TranslationKey } from '../i18n/translations';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput,  ActivityIndicator, RefreshControl, Modal,
@@ -15,7 +16,7 @@ import { haptics } from '../utils/haptics';
 import { todayISO } from '../utils/date';
 import { apiErrorMessage } from '../utils/apiError';
 import { useLoggingShop } from './useLoggingShop';
-import MonthNavigator, { currentMonth, monthLabel } from '../components/MonthNavigator';
+import MonthNavigator, { currentMonth, useMonthLabel } from '../components/MonthNavigator';
 import DateSeparator from '../components/DateSeparator';
 import DateStrip, { defaultDayFor } from '../components/DateStrip';
 
@@ -34,8 +35,17 @@ const ITEMS = [
 
 const REASONS = ['damaged', 'broken', 'rusted', 'returned', 'expired', 'theft', 'other'] as const;
 
+// The reason is stored in English — it is a data value the backend also uses.
+// Only its presentation is translated.
+const REASON_KEY: Record<typeof REASONS[number], TranslationKey> = {
+  damaged: 'reasonDamaged', broken: 'reasonBroken', rusted: 'reasonRusted',
+  returned: 'reasonReturned', expired: 'reasonExpired', theft: 'reasonTheft',
+  other: 'reasonOther',
+};
+
 
 export default function WastageLogScreen() {
+  const monthLabel = useMonthLabel();
   const { t } = useLanguage();
   const { user } = useSelector((s: RootState) => s.auth);
   const { canPickShop, shops, selectedShopId, setSelectedShopId, missingShopMessage } = useLoggingShop();
@@ -139,16 +149,16 @@ export default function WastageLogScreen() {
 
         {totalLoss > 0 && (
           <View style={styles.lossCard}>
-            <Text style={styles.lossLabel}>Estimated Loss · {monthLabel(month)}</Text>
+            <Text style={styles.lossLabel}>{t('estimatedLoss')} · {monthLabel(month)}</Text>
             <Text style={styles.lossAmount}>₹{totalLoss.toLocaleString('en-IN')}</Text>
           </View>
         )}
 
-        <Text style={styles.sectionTitle}>Entries ({logs.length})</Text>
+        <Text style={styles.sectionTitle}>{t('entriesCount')} ({logs.length})</Text>
         {logs.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={{ fontSize: 40 }}>♻️</Text>
-            <Text style={styles.emptyText}>No wastage logged in {monthLabel(month)}</Text>
+            <Text style={styles.emptyText}>{t('noWastageIn')} {monthLabel(month)}</Text>
           </View>
         ) : (
           logs.map((log, i) => {
@@ -159,7 +169,6 @@ export default function WastageLogScreen() {
                 {startsNewDay && <DateSeparator date={log.date} />}
                 <View style={styles.logCard}>
                 <View style={styles.logHeader}>
-                  <Text style={styles.logBy}>by {log.loggedByName}</Text>
                   {log.totalEstimatedLoss > 0 && (
                     <Text style={styles.logLoss}>~₹{log.totalEstimatedLoss} loss</Text>
                   )}
@@ -173,7 +182,7 @@ export default function WastageLogScreen() {
                         {meta?.label || item.item}: <Text style={styles.itemQty}>{item.quantity} {item.unit}</Text>
                       </Text>
                       <View style={[styles.reasonBadge, { backgroundColor: reasonColor(item.reason).bg }]}>
-                        <Text style={[styles.reasonText, { color: reasonColor(item.reason).text }]}>{item.reason}</Text>
+                        <Text style={[styles.reasonText, { color: reasonColor(item.reason).text }]}>{t(REASON_KEY[item.reason as typeof REASONS[number]] ?? 'reasonOther')}</Text>
                       </View>
                     </View>
                   );
@@ -257,12 +266,12 @@ export default function WastageLogScreen() {
                   style={[styles.reasonOption, reason === r && styles.reasonOptionActive]}
                   onPress={() => { haptics.selection(); setReason(r); }}
                 >
-                  <Text style={[styles.reasonOptionText, reason === r && styles.reasonOptionTextActive]}>{r}</Text>
+                  <Text style={[styles.reasonOptionText, reason === r && styles.reasonOptionTextActive]}>{t(REASON_KEY[r])}</Text>
                 </TouchableOpacity>
               ))}
             </View>
 
-            <Text style={styles.fieldLabel}>Notes (optional)</Text>
+            <Text style={styles.fieldLabel}>{t('notesOptional')}</Text>
             <TextInput
               style={styles.input}
               value={notes}
@@ -332,7 +341,6 @@ const styles = StyleSheet.create({
   },
   logHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: SPACING.md, gap: SPACING.sm },
   logDate: { fontSize: FONT_SIZE.sm, fontWeight: '700', color: COLORS.black },
-  logBy: { fontSize: FONT_SIZE.xs, color: COLORS.muted, flex: 1 },
   logLoss: { fontSize: FONT_SIZE.xs, color: COLORS.danger, fontWeight: '700' },
   itemRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   itemIcon: { fontSize: 18, marginRight: SPACING.sm },

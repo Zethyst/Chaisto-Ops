@@ -17,6 +17,7 @@ import { inr } from '../utils/invoiceTotals';
 import { todayISO } from '../utils/date';
 import { haptics } from '../utils/haptics';
 import { useLanguage } from '../i18n';
+import type { TranslationKey } from '../i18n/translations';
 import BrandedLogoMark from '../components/BrandedLogoMark';
 
 const { width } = Dimensions.get('window');
@@ -35,25 +36,26 @@ const chartConfig = {
 
 const EMPTY_CHART = { labels: ['—', '—'], datasets: [{ data: [0, 0] }] };
 
-const QUICK_ACTIONS: { label: string; icon: string; screen: string }[] = [
-  { label: 'New Sale', icon: '🧾', screen: 'CounterSale' },
-  { label: 'Bills', icon: '📒', screen: 'InvoiceList' },
-  { label: 'Catalogue', icon: '🔩', screen: 'ProductCatalog' },
-  { label: 'Inventory', icon: '📦', screen: 'InventoryManagement' },
-  { label: 'Expenses', icon: '💸', screen: 'ExpenseTracker' },
-  { label: 'Damages', icon: '🔧', screen: 'WastageLog' },
-  { label: 'Analytics', icon: '📈', screen: 'Analytics' },
-  { label: 'P&L', icon: '🧮', screen: 'PnLReport' },
-  { label: 'Employees', icon: '👥', screen: 'Employees' },
-  { label: 'Attendance', icon: '🗓️', screen: 'Attendance' },
-  { label: 'Payroll', icon: '💰', screen: 'Payroll' },
-  { label: 'Shop', icon: '🏪', screen: 'ShopManagement' },
+// Labels are keys, resolved at render: a module-level constant is built once,
+// before any language is chosen, so a baked string would never switch.
+const QUICK_ACTIONS: { labelKey: TranslationKey; icon: string; screen: string }[] = [
+  { labelKey: 'qaNewSale', icon: '🧾', screen: 'CounterSale' },
+  { labelKey: 'qaBills', icon: '📒', screen: 'InvoiceList' },
+  { labelKey: 'qaCatalogue', icon: '🔩', screen: 'ProductCatalog' },
+  { labelKey: 'qaInventory', icon: '📦', screen: 'InventoryManagement' },
+  { labelKey: 'qaExpenses', icon: '💸', screen: 'ExpenseTracker' },
+  { labelKey: 'qaDamages', icon: '🔧', screen: 'WastageLog' },
+  { labelKey: 'qaAnalytics', icon: '📈', screen: 'Analytics' },
+  { labelKey: 'qaPnl', icon: '🧮', screen: 'PnLReport' },
+  { labelKey: 'qaEmployees', icon: '👥', screen: 'Employees' },
+  { labelKey: 'qaAttendance', icon: '🗓️', screen: 'Attendance' },
+  { labelKey: 'qaPayroll', icon: '💰', screen: 'Payroll' },
+  { labelKey: 'qaShop', icon: '🏪', screen: 'ShopManagement' },
 ];
-
-function greetingFor(hour: number) {
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
+function greetingKeyFor(hour: number): TranslationKey {
+  if (hour < 12) return 'goodMorning';
+  if (hour < 17) return 'goodAfternoon';
+  return 'goodEvening';
 }
 
 export default function DashboardScreen({ navigation }: any) {
@@ -162,7 +164,7 @@ export default function DashboardScreen({ navigation }: any) {
       <View style={styles.header}>
         <BrandedLogoMark size={48} />
         <View style={{ flex: 1, marginLeft: SPACING.md }}>
-          <Text style={styles.greeting}>{greetingFor(new Date().getHours())}</Text>
+          <Text style={styles.greeting}>{t(greetingKeyFor(new Date().getHours()))}</Text>
           <Text style={styles.shopName}>{user?.shopName || BRAND.name}</Text>
         </View>
         <TouchableOpacity
@@ -298,7 +300,7 @@ export default function DashboardScreen({ navigation }: any) {
           {/* Revenue chart */}
           {daily.length >= 2 && (
             <View style={styles.chartCard}>
-              <Text style={styles.chartTitle}>Billed (₹) — daily</Text>
+              <Text style={styles.chartTitle}>{t('chartBilledDaily')}</Text>
               <LineChart
                 data={chart}
                 width={chartWidth}
@@ -382,7 +384,7 @@ export default function DashboardScreen({ navigation }: any) {
               onPress={() => { haptics.light(); navigation.navigate(action.screen); }}
             >
               <Text style={styles.actionIcon}>{action.icon}</Text>
-              <Text style={styles.actionLabel}>{action.label}</Text>
+              <Text style={styles.actionLabel}>{t(action.labelKey)}</Text>
             </TouchableOpacity>
           ))}
         </View>

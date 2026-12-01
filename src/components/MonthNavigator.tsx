@@ -3,13 +3,25 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { COLORS, SPACING, FONT_SIZE } from '../constants';
 import { haptics } from '../utils/haptics';
 import { currentMonthISO } from '../utils/date';
+import { useLanguage } from '../i18n';
 
 export function currentMonth() { return currentMonthISO(); }
 
-export function monthLabel(m: string) {
+/**
+ * `locale` follows the language the app is set to, so a Hindi till reads
+ * "दिसंबर 2026" rather than "December 2026". It defaults to English for the
+ * callers that have no language context handy.
+ */
+export function monthLabel(m: string, locale: string = 'en-IN') {
   const [y, mo] = m.split('-');
   return new Date(parseInt(y, 10), parseInt(mo, 10) - 1)
-    .toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+    .toLocaleString(locale, { month: 'long', year: 'numeric' });
+}
+
+/** monthLabel bound to the language the app is set to. */
+export function useMonthLabel() {
+  const { language } = useLanguage();
+  return (m: string) => monthLabel(m, language === 'hi' ? 'hi-IN' : 'en-IN');
 }
 
 /** Shifts a YYYY-MM string by whole months, rolling the year over correctly. */
@@ -27,6 +39,7 @@ export default function MonthNavigator({ value, onChange }: {
   value: string;
   onChange: (month: string) => void;
 }) {
+  const label = useMonthLabel();
   const atLatest = value >= currentMonth();
 
   return (
@@ -38,7 +51,7 @@ export default function MonthNavigator({ value, onChange }: {
         <Text style={styles.arrow}>‹</Text>
       </TouchableOpacity>
 
-      <Text style={styles.label}>{monthLabel(value)}</Text>
+      <Text style={styles.label}>{label(value)}</Text>
 
       <TouchableOpacity
         disabled={atLatest}

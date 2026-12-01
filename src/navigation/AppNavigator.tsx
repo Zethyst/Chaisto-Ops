@@ -73,17 +73,17 @@ function MainTabs() {
       <Tab.Screen
         name="CounterSale"
         component={CounterSaleScreen}
-        options={{ title: 'Sell', tabBarIcon: ({ focused }) => <TabIcon icon="🧾" focused={focused} /> }}
+        options={{ title: t('tabSell'), tabBarIcon: ({ focused }) => <TabIcon icon="🧾" focused={focused} /> }}
       />
       <Tab.Screen
         name="InvoiceList"
         component={InvoiceListScreen}
-        options={{ title: 'Bills', tabBarIcon: ({ focused }) => <TabIcon icon="📒" focused={focused} /> }}
+        options={{ title: t('tabBills'), tabBarIcon: ({ focused }) => <TabIcon icon="📒" focused={focused} /> }}
       />
       <Tab.Screen
         name="ProductCatalog"
         component={ProductCatalogScreen}
-        options={{ title: 'Catalogue', tabBarIcon: ({ focused }) => <TabIcon icon="🔩" focused={focused} /> }}
+        options={{ title: t('tabCatalogue'), tabBarIcon: ({ focused }) => <TabIcon icon="🔩" focused={focused} /> }}
       />
       <Tab.Screen
         name="Settings"
@@ -113,11 +113,11 @@ function MainStack() {
       <Stack.Screen name="InventoryManagement" component={InventoryManagementScreen} options={{ ...headerOpts, title: t('screenInventory') }} />
       <Stack.Screen name="ExpenseTracker" component={ExpenseTrackerScreen} options={{ ...headerOpts, title: t('screenExpenses') }} />
       <Stack.Screen name="WastageLog" component={WastageLogScreen} options={{ ...headerOpts, title: t('screenWastage') }} />
-      <Stack.Screen name="Employees" component={EmployeesScreen} options={{ ...headerOpts, title: 'Employees' }} />
+      <Stack.Screen name="Employees" component={EmployeesScreen} options={{ ...headerOpts, title: t('screenEmployees') }} />
       <Stack.Screen name="Attendance" component={AttendanceScreen} options={{ ...headerOpts, title: t('screenAttendance') }} />
       <Stack.Screen name="Payroll" component={PayrollScreen} options={{ ...headerOpts, title: t('screenPayroll') }} />
-      <Stack.Screen name="ShopManagement" component={ShopManagementScreen} options={{ ...headerOpts, title: 'Shop Details' }} />
-      <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ ...headerOpts, title: 'Notifications' }} />
+      <Stack.Screen name="ShopManagement" component={ShopManagementScreen} options={{ ...headerOpts, title: t('screenShopDetails') }} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ ...headerOpts, title: t('screenNotifications') }} />
     </Stack.Navigator>
   );
 }

@@ -16,7 +16,7 @@ import { todayISO } from '../utils/date';
 import { apiErrorMessage } from '../utils/apiError';
 import { useLoggingShop } from './useLoggingShop';
 import DateStrip, { defaultDayFor } from '../components/DateStrip';
-import MonthNavigator, { currentMonth, monthLabel } from '../components/MonthNavigator';
+import MonthNavigator, { currentMonth, useMonthLabel } from '../components/MonthNavigator';
 
 const STATUSES: { key: AttendanceRecord['status']; label: string; color: string; bg: string }[] = [
   { key: 'present', label: 'Present', color: COLORS.success, bg: COLORS.successBg },
@@ -27,7 +27,11 @@ const STATUSES: { key: AttendanceRecord['status']; label: string; color: string;
 
 
 export default function AttendanceScreen({ navigation }: any) {
+  const monthLabel = useMonthLabel();
   const { t } = useLanguage();
+  // Dates follow the chosen language, so a Hindi till reads सोमवार, not Monday.
+  const { language } = useLanguage();
+  const dateLocale = language === 'hi' ? 'hi-IN' : 'en-IN';
   const { user } = useSelector((s: RootState) => s.auth);
   // Falls back to the first shop when the account has none set
   const { selectedShopId: fallbackShopId } = useLoggingShop();
@@ -187,7 +191,7 @@ export default function AttendanceScreen({ navigation }: any) {
                     <Text style={[styles.statusText, { color: ts.color }]}>{ts.label}</Text>
                   </View>
                 ) : (
-                  <Text style={styles.markBtn}>Mark ›</Text>
+                  <Text style={styles.markBtn}>{t('markArrow')}</Text>
                 )}
                 <Text style={styles.rowChevron}>›</Text>
               </TouchableOpacity>
@@ -203,7 +207,7 @@ export default function AttendanceScreen({ navigation }: any) {
             <Text style={styles.modalTitle}>{t('markAttendance')}</Text>
             {selectedEmployee && (
               <Text style={styles.modalSubTitle}>
-                {selectedEmployee.name} · {new Date(selectedDate).toLocaleDateString('en-IN', {
+                {selectedEmployee.name} · {new Date(selectedDate).toLocaleDateString(dateLocale, {
                   weekday: 'short', day: 'numeric', month: 'long', year: 'numeric',
                 })}
               </Text>

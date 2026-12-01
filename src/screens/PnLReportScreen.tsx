@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useMonthLabel } from '../components/MonthNavigator';
 import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
@@ -10,14 +11,9 @@ import { expenseService } from '../services/expenseService';
 import { invoiceService } from '../services/invoiceService';
 import { wastageService } from '../services/wastageService';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, SHADOWS } from '../constants';
-import { expenseCategoryLabel } from '../constants/expenseCategories';
+import { expenseCategoryKey, expenseCategoryFallback } from '../constants/expenseCategories';
 import { todayISO, currentMonthISO } from '../utils/date';
 import { haptics } from '../utils/haptics';
-
-function monthLabel(m: string) {
-  const [y, mo] = m.split('-');
-  return new Date(parseInt(y), parseInt(mo) - 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
-}
 
 function prevMonth(m: string): string {
   const [y, mo] = m.split('-').map(Number);
@@ -32,6 +28,7 @@ function nextMonth(m: string): string {
 }
 
 export default function PnLReportScreen() {
+  const monthLabel = useMonthLabel();
   const { t } = useLanguage();
   const { user } = useSelector((s: RootState) => s.auth);
   const [month, setMonth] = useState(() => currentMonthISO());
@@ -143,7 +140,7 @@ export default function PnLReportScreen() {
 
             <Text style={styles.subheading}>{t('screenExpenses')}</Text>
             {Object.entries(expenseBreakdown).map(([cat, amt]) => (
-              <PnLRow key={cat} label={`  ${expenseCategoryLabel(cat)}`} value={-amt} color={COLORS.danger} />
+              <PnLRow key={cat} label={`  ${(() => { const k = expenseCategoryKey(cat); return k ? t(k) : expenseCategoryFallback(cat); })()}`} value={-amt} color={COLORS.danger} />
             ))}
             {Object.keys(expenseBreakdown).length === 0 && (
               <Text style={styles.noData}>{t('noExpenses')}</Text>

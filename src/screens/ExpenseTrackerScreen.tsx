@@ -6,7 +6,7 @@ import {
   Keyboard, TouchableWithoutFeedback, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { showAlert } from '../components/AppAlert';
-import { EXPENSE_CATEGORIES as CATEGORIES } from '../constants/expenseCategories';
+import { EXPENSE_CATEGORIES as CATEGORIES, expenseCategoryFallback } from '../constants/expenseCategories';
 import { useSelector } from 'react-redux';
 import { RootState } from '../store';
 import { expenseService } from '../services/expenseService';
@@ -16,12 +16,13 @@ import { haptics } from '../utils/haptics';
 import { todayISO } from '../utils/date';
 import { apiErrorMessage } from '../utils/apiError';
 import { useLoggingShop } from './useLoggingShop';
-import MonthNavigator, { currentMonth, monthLabel } from '../components/MonthNavigator';
+import MonthNavigator, { currentMonth, useMonthLabel } from '../components/MonthNavigator';
 import DateSeparator from '../components/DateSeparator';
 import DateStrip, { defaultDayFor } from '../components/DateStrip';
 
 
 export default function ExpenseTrackerScreen({ navigation }: any) {
+  const monthLabel = useMonthLabel();
   const { t } = useLanguage();
   const { user } = useSelector((s: RootState) => s.auth);
   const { canPickShop, shops, selectedShopId, setSelectedShopId, missingShopMessage } = useLoggingShop();
@@ -183,13 +184,13 @@ export default function ExpenseTrackerScreen({ navigation }: any) {
 
         {/* Total card */}
         <View style={styles.totalCard}>
-          <Text style={styles.totalLabel}>Total for {monthLabel(month)}</Text>
+          <Text style={styles.totalLabel}>{t('totalForMonth')} {monthLabel(month)}</Text>
           <Text style={styles.totalAmount}>₹{total.toLocaleString('en-IN')}</Text>
           <View style={styles.catRow}>
             {CATEGORIES.map((c) => byCategory[c.key] ? (
               <View key={c.key} style={styles.catChip}>
                 <Text style={styles.catChipIcon}>{c.icon}</Text>
-                <Text style={styles.catChipText}>{c.label.split(' ')[0]}: ₹{byCategory[c.key]}</Text>
+                <Text style={styles.catChipText}>{t(c.labelKey).split(' ')[0]}: ₹{byCategory[c.key]}</Text>
               </View>
             ) : null)}
           </View>
@@ -200,7 +201,7 @@ export default function ExpenseTrackerScreen({ navigation }: any) {
         {expenses.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={{ fontSize: 40 }}>💸</Text>
-            <Text style={styles.emptyText}>No expenses logged in {monthLabel(month)}</Text>
+            <Text style={styles.emptyText}>{t('noExpensesIn')} {monthLabel(month)}</Text>
           </View>
         ) : (
           expenses.map((e, i) => {
@@ -217,9 +218,8 @@ export default function ExpenseTrackerScreen({ navigation }: any) {
                   <Text style={{ fontSize: 22 }}>{cat?.icon || '📦'}</Text>
                 </View>
                 <View style={{ flex: 1, marginLeft: SPACING.md }}>
-                  <Text style={styles.expenseCat}>{cat?.label || e.category}</Text>
+                  <Text style={styles.expenseCat}>{cat ? t(cat.labelKey) : expenseCategoryFallback(e.category)}</Text>
                   {e.description ? <Text style={styles.expenseDesc}>{e.description}</Text> : null}
-                  <Text style={styles.expenseDate}>by {e.loggedByName}</Text>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
                   <Text style={styles.expenseAmount}>₹{e.amount}</Text>
@@ -288,12 +288,12 @@ export default function ExpenseTrackerScreen({ navigation }: any) {
                   onPress={() => { haptics.selection(); setCategory(c.key); }}
                 >
                   <Text style={{ fontSize: 20 }}>{c.icon}</Text>
-                  <Text style={[styles.catOptionLabel, category === c.key && styles.catOptionLabelActive]}>{c.label}</Text>
+                  <Text style={[styles.catOptionLabel, category === c.key && styles.catOptionLabelActive]}>{t(c.labelKey)}</Text>
                 </TouchableOpacity>
               ))}
             </View>
 
-            <Text style={styles.fieldLabel}>Amount (₹)</Text>
+            <Text style={styles.fieldLabel}>{t('amountRupees')}</Text>
             <TextInput
               style={styles.input}
               value={amount}
@@ -303,7 +303,7 @@ export default function ExpenseTrackerScreen({ navigation }: any) {
               placeholderTextColor={COLORS.muted}
             />
 
-            <Text style={styles.fieldLabel}>Description (optional)</Text>
+            <Text style={styles.fieldLabel}>{t('descriptionOptional')}</Text>
             <TextInput
               style={styles.input}
               value={description}
@@ -376,7 +376,6 @@ const styles = StyleSheet.create({
   },
   expenseCat: { fontSize: FONT_SIZE.md, fontWeight: '700', color: COLORS.black },
   expenseDesc: { fontSize: FONT_SIZE.sm, color: COLORS.medium, marginTop: 2 },
-  expenseDate: { fontSize: FONT_SIZE.xs, color: COLORS.muted, marginTop: 2 },
   expenseAmount: { fontSize: FONT_SIZE.lg, fontWeight: '800', color: COLORS.danger },
   rowActions: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, marginTop: 2 },
   editBtn: { fontSize: FONT_SIZE.sm, color: COLORS.primaryLight, fontWeight: '700' },

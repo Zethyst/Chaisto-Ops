@@ -208,7 +208,7 @@ export default function InventoryManagementScreen() {
             <View style={styles.center}>
               <Text style={styles.emptyIcon}>📦</Text>
               <Text style={styles.emptyTitle}>{t('noInventoryItems')}</Text>
-              {canEdit && <Text style={styles.emptySub}>Tap "+ Add Item" to create inventory</Text>}
+              {canEdit && <Text style={styles.emptySub}>{t('tapAddItemHint')}</Text>}
             </View>
           }
           renderItem={({ item }) => {
@@ -284,7 +284,7 @@ export default function InventoryManagementScreen() {
               placeholder="0"
               placeholderTextColor={COLORS.muted}
             />
-            <Text style={styles.fieldLabel}>Notes (optional)</Text>
+            <Text style={styles.fieldLabel}>{t('notesOptional')}</Text>
             <TextInput
               style={[styles.fieldInput, { height: 72, textAlignVertical: 'top', paddingTop: SPACING.sm }]}
               value={supplyNote}

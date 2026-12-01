@@ -1,5 +1,5 @@
 import {
-  EXPENSE_CATEGORIES, expenseCategoryLabel, expenseCategoryIcon,
+  EXPENSE_CATEGORIES, expenseCategoryKey, expenseCategoryFallback, expenseCategoryIcon,
 } from '../expenseCategories';
 
 // Mirrors backend/src/utils/expenseCategories.js — the model enum rejects
@@ -16,7 +16,7 @@ describe('EXPENSE_CATEGORIES', () => {
 
   it('gives every category a label and an icon', () => {
     EXPENSE_CATEGORIES.forEach((c) => {
-      expect(c.label.length).toBeGreaterThan(0);
+      expect(c.labelKey.length).toBeGreaterThan(0);
       expect(c.icon.length).toBeGreaterThan(0);
     });
   });
@@ -27,15 +27,16 @@ describe('EXPENSE_CATEGORIES', () => {
   });
 });
 
-describe('expenseCategoryLabel', () => {
+describe('expenseCategoryKey', () => {
   it('gives the wording used on the log form', () => {
-    expect(expenseCategoryLabel('transport')).toBe('Transport / Freight');
-    expect(expenseCategoryLabel('labour')).toBe('Loading / Labour');
+    expect(expenseCategoryKey('transport')).toBe('catTransport');
+    expect(expenseCategoryKey('labour')).toBe('catLabour');
   });
 
   it('still reads as a word for a category it does not know', () => {
     // An expense logged under a category added later must not show as blank
-    expect(expenseCategoryLabel('firewood')).toBe('Firewood');
+    expect(expenseCategoryKey('firewood')).toBeNull();
+    expect(expenseCategoryFallback('firewood')).toBe('Firewood');
   });
 });
 

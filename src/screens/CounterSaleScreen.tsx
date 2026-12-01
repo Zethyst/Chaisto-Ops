@@ -402,7 +402,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
             <Text style={s.cartTotal}>₹{inr(totals.grandTotal)}</Text>
           </View>
           <TouchableOpacity style={s.checkoutBtn} onPress={() => setCheckoutOpen(true)}>
-            <Text style={s.checkoutBtnText}>Checkout →</Text>
+            <Text style={s.checkoutBtnText}>{t('checkoutArrow')}</Text>
           </TouchableOpacity>
         </View>
       )}

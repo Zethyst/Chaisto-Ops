@@ -165,7 +165,7 @@ export default function ShopManagementScreen() {
           <View style={styles.empty}>
             <Text style={styles.emptyIcon}>🏪</Text>
             <Text style={styles.emptyTitle}>{t('noShopsYet')}</Text>
-            <Text style={styles.emptySub}>Tap "+ Add Shop" to create your first location.</Text>
+            <Text style={styles.emptySub}>{t('tapAddShopHint')}</Text>
           </View>
         ) : (
           shops.map((shop) => (

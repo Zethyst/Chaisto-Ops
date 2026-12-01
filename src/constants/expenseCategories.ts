@@ -1,4 +1,5 @@
 import { Expense } from '../types';
+import type { TranslationKey } from '../i18n/translations';
 
 /**
  * The categories an expense can be filed under, with the icon and wording used
@@ -10,22 +11,26 @@ import { Expense } from '../types';
  * because it is cost of goods rather than an overhead, and the P&L needs the
  * two apart to show a margin.
  */
-export const EXPENSE_CATEGORIES: { key: Expense['category']; label: string; icon: string }[] = [
-  { key: 'transport', label: 'Transport / Freight', icon: '🚚' },
-  { key: 'packaging', label: 'Packaging', icon: '📦' },
-  { key: 'labour', label: 'Loading / Labour', icon: '💪' },
-  { key: 'electricity', label: 'Electricity', icon: '⚡' },
-  { key: 'maintenance', label: 'Maintenance', icon: '🔧' },
-  { key: 'equipment', label: 'Equipment', icon: '⚙️' },
-  { key: 'supplies', label: 'Shop Supplies', icon: '🧻' },
-  { key: 'hospitality', label: 'Hospitality', icon: '🤝' },
-  { key: 'other', label: 'Other', icon: '📋' },
+export const EXPENSE_CATEGORIES: { key: Expense['category']; labelKey: TranslationKey; icon: string }[] = [
+  { key: 'transport', labelKey: 'catTransport', icon: '🚚' },
+  { key: 'packaging', labelKey: 'catPackaging', icon: '📦' },
+  { key: 'labour', labelKey: 'catLabour', icon: '💪' },
+  { key: 'electricity', labelKey: 'catElectricity', icon: '⚡' },
+  { key: 'maintenance', labelKey: 'catMaintenance', icon: '🔧' },
+  { key: 'equipment', labelKey: 'catEquipment', icon: '⚙️' },
+  { key: 'supplies', labelKey: 'catSupplies', icon: '🧻' },
+  { key: 'hospitality', labelKey: 'catHospitality', icon: '🤝' },
+  { key: 'other', labelKey: 'catOther', icon: '📋' },
 ];
 
-/** The label for a stored category, falling back to the key itself. */
-export function expenseCategoryLabel(key: string): string {
-  return EXPENSE_CATEGORIES.find((c) => c.key === key)?.label
-    ?? key.charAt(0).toUpperCase() + key.slice(1);
+/** The translation key for a stored category, or null for one we do not know. */
+export function expenseCategoryKey(key: string): TranslationKey | null {
+  return EXPENSE_CATEGORIES.find((c) => c.key === key)?.labelKey ?? null;
+}
+
+/** Readable fallback for a category the app has no key for. */
+export function expenseCategoryFallback(key: string): string {
+  return key.charAt(0).toUpperCase() + key.slice(1);
 }
 
 export function expenseCategoryIcon(key: string): string {

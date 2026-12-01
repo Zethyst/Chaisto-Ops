@@ -12,7 +12,7 @@ import { PayrollSummary } from '../types';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, SHADOWS } from '../constants';
 import { inr } from '../utils/invoiceTotals';
 import { apiErrorMessage } from '../utils/apiError';
-import MonthNavigator, { currentMonth, monthLabel } from '../components/MonthNavigator';
+import MonthNavigator, { currentMonth, useMonthLabel } from '../components/MonthNavigator';
 
 /**
  * What each employee is owed for the month.
@@ -23,6 +23,7 @@ import MonthNavigator, { currentMonth, monthLabel } from '../components/MonthNav
  * person and paying a commission on them would be guesswork.
  */
 export default function PayrollScreen({ navigation }: any) {
+  const monthLabel = useMonthLabel();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const { user } = useSelector((s: RootState) => s.auth);

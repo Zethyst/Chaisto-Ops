@@ -146,7 +146,7 @@ export default function AnalyticsScreen() {
 
       {/* Billed Chart */}
       <View style={styles.chartCard}>
-        <Text style={styles.chartTitle}>Billed (₹) — Daily Trend</Text>
+        <Text style={styles.chartTitle}>{t('chartBilledDailyTrend')}</Text>
         <LineChart
           data={charts.billed}
           width={chartW}
@@ -161,7 +161,7 @@ export default function AnalyticsScreen() {
 
       {/* Revenue Chart */}
       <View style={styles.chartCard}>
-        <Text style={styles.chartTitle}>Revenue (₹) — Daily</Text>
+        <Text style={styles.chartTitle}>{t('chartRevenueDaily')}</Text>
         <BarChart
           data={charts.revenue}
           width={chartW}
