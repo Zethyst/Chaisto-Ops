@@ -335,6 +335,9 @@ export const translations = {
     notesOptional: 'Notes (optional)',
     tapAddItemHint: 'Tap "+ Add Item" to create inventory',
     tapAddShopHint: 'Tap "+ Add Shop" to create your first location.',
+    splitHint: 'Enter what the customer paid — the rest goes on udhaar.',
+    wholeBillUdhaar: 'The whole bill goes on udhaar against this customer.',
+    goesOnUdhaar: 'goes on udhaar against this customer.',
   },
 
   hi: {
@@ -671,6 +674,9 @@ export const translations = {
     notesOptional: 'नोट (ज़रूरी नहीं)',
     tapAddItemHint: 'स्टॉक बनाने के लिए "+ सामान जोड़ें" दबाएँ',
     tapAddShopHint: 'पहली दुकान बनाने के लिए "+ दुकान जोड़ें" दबाएँ।',
+    splitHint: 'ग्राहक ने जितना दिया वह भरें — बाकी उधार हो जाएगा।',
+    wholeBillUdhaar: 'पूरा बिल इस ग्राहक के उधार में जाएगा।',
+    goesOnUdhaar: 'इस ग्राहक के उधार में जाएगा।',
   },
 } as const;
 

@@ -317,7 +317,6 @@ router.get('/analytics', authenticate, async (req, res) => {
           totalUPI: { $sum: '$payment.upi' },
           totalCard: { $sum: '$payment.card' },
           creditGiven: { $sum: '$payment.credit' },
-          creditOutstanding: { $sum: '$balanceDue' },
         },
       },
     ]);
@@ -350,10 +349,22 @@ router.get('/analytics', authenticate, async (req, res) => {
       { $project: { _id: 0, sku: '$_id', name: 1, qty: 1, revenue: 1 } },
     ]);
 
+    // Outstanding udhaar is a balance, not a flow: a debt from six weeks ago is
+    // still owed today. Summing it inside the windowed aggregation meant an old
+    // debt silently dropped off the dashboard the moment its bill aged past 7 or
+    // 30 days, while the customer still owed the money. creditGiven stays
+    // windowed — credit *extended* during a period really is a flow.
+    const outstandingMatch = { status: { $ne: 'cancelled' }, balanceDue: { $gt: 0 } };
+    if (shopId) outstandingMatch.shopId = new mongoose.Types.ObjectId(shopId);
+    const [outstanding] = await Invoice.aggregate([
+      { $match: outstandingMatch },
+      { $group: { _id: null, creditOutstanding: { $sum: '$balanceDue' }, billsOwing: { $sum: 1 } } },
+    ]);
+
     const base = summary || {
       invoiceCount: 0, totalRevenue: 0, taxableTotal: 0, gstCollected: 0,
       discountTotal: 0, totalCash: 0, totalUPI: 0, totalCard: 0,
-      creditGiven: 0, creditOutstanding: 0,
+      creditGiven: 0,
     };
 
     res.json({
@@ -361,7 +372,9 @@ router.get('/analytics', authenticate, async (req, res) => {
         ...base,
         totalRevenue: round2(base.totalRevenue),
         gstCollected: round2(base.gstCollected),
-        creditOutstanding: round2(base.creditOutstanding),
+        creditOutstanding: round2(outstanding?.creditOutstanding || 0),
+          /** How many bills that balance is spread across. */
+          billsOwing: outstanding?.billsOwing || 0,
         avgInvoiceValue: base.invoiceCount ? round2(base.totalRevenue / base.invoiceCount) : 0,
         /** Days that actually saw a bill — the divisor for a daily average. */
         tradingDays: daily.length,

@@ -519,9 +519,19 @@ export default function CounterSaleScreen({ navigation, route }: any) {
                 </View>
               )}
 
-              {balanceDue > 0 && (
+              {/* Split opens with all three boxes empty, which is arithmetically
+                  the whole bill on udhaar — but announcing that before anything
+                  has been typed reads as a decision already made. Until a figure
+                  is entered, say what to do instead of what will happen. */}
+              {paymentMode === 'split' && collected === 0 && (
+                <Text style={s.hintNote}>{t('splitHint')}</Text>
+              )}
+              {paymentMode === 'credit' && (
+                <Text style={s.dueNote}>{t('wholeBillUdhaar')}</Text>
+              )}
+              {paymentMode === 'split' && collected > 0 && balanceDue > 0 && (
                 <Text style={s.dueNote}>
-                  ₹{inr(balanceDue)} goes on udhaar against this customer.
+                  ₹{inr(balanceDue)} {t('goesOnUdhaar')}
                 </Text>
               )}
 
@@ -703,6 +713,10 @@ const s = StyleSheet.create({
   modeTextActive: { color: COLORS.white },
   splitRow: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.sm },
   splitInput: { flex: 1 },
+  hintNote: {
+    fontSize: FONT_SIZE.sm, color: COLORS.muted,
+    marginTop: SPACING.sm, lineHeight: 18,
+  },
   dueNote: {
     marginTop: SPACING.sm, fontSize: FONT_SIZE.sm, color: COLORS.warning, fontWeight: '600',
   },
