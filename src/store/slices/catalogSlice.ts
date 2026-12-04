@@ -168,6 +168,21 @@ export function withNewDefaults(stored: Product[]): Product[] {
 }
 
 /**
+ * Adopts a catalogue handed over by the server.
+ *
+ * An empty list is an answer, not a missing one. A shop that clears the sample
+ * catalogue to enter its own stock must not be given the samples back on the
+ * next fetch, so `[]` is taken at its word and the defaults are not topped up
+ * into it. Only a list that is absent altogether — an error, or a server too
+ * old to send one — leaves whatever is already on screen alone.
+ */
+function adoptCatalogue(incoming: unknown, current: Product[]): Product[] {
+  if (!Array.isArray(incoming)) return current;
+  if (incoming.length === 0) return [];
+  return withNewDefaults(normalizeProducts(incoming as Product[]));
+}
+
+/**
  * Fills in anything a stored catalogue predates. A product saved before GST
  * rates or units existed would otherwise bill at 0% tax on an invoice that has
  * to be filed with the government.
@@ -438,7 +453,7 @@ const catalogSlice = createSlice({
           ...state,
           ...persisted,
           isSaving: false, // never resume mid-save after a restart
-          products: persisted.products?.length
+          products: Array.isArray(persisted.products)
             ? normalizeProducts(persisted.products)
             : state.products,
           cart: normalizeCart(persisted.cart),
@@ -446,9 +461,7 @@ const catalogSlice = createSlice({
       })
       .addCase(fetchCatalog.fulfilled, (state, action) => {
         const cfg = action.payload as any;
-        if (cfg?.products?.length > 0) {
-          state.products = withNewDefaults(normalizeProducts(cfg.products));
-        }
+        state.products = adoptCatalogue(cfg?.products, state.products);
         applyInvoiceSettings(state, cfg);
         state.isLoaded = true;
       })
@@ -456,9 +469,7 @@ const catalogSlice = createSlice({
       .addCase(saveCatalog.fulfilled, (state, action) => {
         state.isSaving = false;
         const cfg = action.payload as any;
-        if (cfg?.products?.length > 0) {
-          state.products = withNewDefaults(normalizeProducts(cfg.products));
-        }
+        state.products = adoptCatalogue(cfg?.products, state.products);
         applyInvoiceSettings(state, cfg);
       })
       .addCase(saveCatalog.rejected, (state) => { state.isSaving = false; });
