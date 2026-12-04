@@ -28,6 +28,12 @@ import AttendanceScreen from '../screens/AttendanceScreen';
 import PayrollScreen from '../screens/PayrollScreen';
 import ShopManagementScreen from '../screens/ShopManagementScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
+import PurchasesScreen from '../screens/PurchasesScreen';
+import DayCloseScreen from '../screens/DayCloseScreen';
+import CustomerLedgerScreen from '../screens/CustomerLedgerScreen';
+import CustomerBillsScreen from '../screens/CustomerBillsScreen';
+import GstReturnScreen from '../screens/GstReturnScreen';
+import ReorderListScreen from '../screens/ReorderListScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 
 const Stack = createNativeStackNavigator();
@@ -118,6 +124,12 @@ function MainStack() {
       <Stack.Screen name="Payroll" component={PayrollScreen} options={{ ...headerOpts, title: t('screenPayroll') }} />
       <Stack.Screen name="ShopManagement" component={ShopManagementScreen} options={{ ...headerOpts, title: t('screenShopDetails') }} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ ...headerOpts, title: t('screenNotifications') }} />
+      <Stack.Screen name="Purchases" component={PurchasesScreen} />
+      <Stack.Screen name="DayClose" component={DayCloseScreen} />
+      <Stack.Screen name="CustomerLedger" component={CustomerLedgerScreen} />
+      <Stack.Screen name="CustomerBills" component={CustomerBillsScreen} />
+      <Stack.Screen name="GstReturn" component={GstReturnScreen} />
+      <Stack.Screen name="ReorderList" component={ReorderListScreen} />
     </Stack.Navigator>
   );
 }

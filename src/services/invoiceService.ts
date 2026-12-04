@@ -1,7 +1,8 @@
 import { Linking, Share } from 'react-native';
 import { createApiClient } from './apiClient';
 import {
-  AnalyticsSummary, BillDiscount, Invoice, InvoiceDraftLine, InvoicePaymentSplit, PaymentMode,
+  AnalyticsSummary, BillDiscount, Invoice, InvoiceDraftLine, InvoicePaymentSplit,
+  LedgerCustomer, PaymentMode,
 } from '../types';
 
 const api = createApiClient();
@@ -20,6 +21,14 @@ export interface CreateInvoiceInput {
    * that is short, so a mistyped figure can never become a debt by itself.
    */
   onUdhaar?: boolean;
+  /**
+   * Set on a bill the phone raised with no connection. `clientRef` lets the
+   * server recognise a retry instead of saving the bill twice, and `invoiceNo`
+   * is the number already printed on the customer's copy, which the server
+   * honours and moves its own series past.
+   */
+  clientRef?: string;
+  invoiceNo?: string;
   notes?: string;
 }
 
@@ -131,4 +140,107 @@ export const invoiceService = {
       // The link in the message is enough for a preview card either way.
     });
   },
+
+  /**
+   * Sends the bill on WhatsApp, straight to the customer's own number.
+   *
+   * The share sheet means picking the app, then hunting for the contact, every
+   * time — while a bill already carries the number it should go to. A `wa.me`
+   * link skips both. The number is normalised to an Indian mobile because that
+   * is what the counter types: ten digits, or the same with 0, +91 or 91 in
+   * front, all of which WhatsApp needs as `91XXXXXXXXXX`.
+   *
+   * Falls back to the share sheet when WhatsApp is not installed or the number
+   * is not usable, so the bill still goes out.
+   */
+  async sendOnWhatsApp(invoice: Invoice, shopName?: string): Promise<'whatsapp' | 'shared'> {
+    const total = Math.round(invoice.grandTotal).toLocaleString('en-IN');
+    const due = invoice.balanceDue > 0
+      ? `Still due: ₹${Math.round(invoice.balanceDue).toLocaleString('en-IN')}`
+      : '';
+    const message = [
+      `${shopName || invoice.shopName || 'Bill'} — bill ${invoice.invoiceNo}`,
+      `Amount: ₹${total}`,
+      due,
+      invoice.printUrl,
+    ].filter(Boolean).join('\n');
+
+    const to = whatsappNumber(invoice.customer?.phone);
+    if (to) {
+      const url = `whatsapp://send?phone=${to}&text=${encodeURIComponent(message)}`;
+      try {
+        await Linking.openURL(url);
+        return 'whatsapp';
+      } catch {
+        // not installed, or the number is not on WhatsApp — fall through
+      }
+    }
+    await Share.share({ title: `Invoice ${invoice.invoiceNo}`, message });
+    return 'shared';
+  },
+
+  /** A reminder about what is owed, for the customer ledger. */
+  async remindOnWhatsApp(
+    { name, phone, outstanding }: { name: string; phone: string; outstanding: number },
+    shopName?: string,
+  ): Promise<'whatsapp' | 'shared'> {
+    const amount = Math.round(outstanding).toLocaleString('en-IN');
+    const message = [
+      `Namaste ${name},`,
+      `₹${amount} is outstanding on your account at ${shopName || 'our shop'}.`,
+      'Please settle it at your convenience. Thank you.',
+    ].join('\n');
+
+    const to = whatsappNumber(phone);
+    if (to) {
+      try {
+        await Linking.openURL(`whatsapp://send?phone=${to}&text=${encodeURIComponent(message)}`);
+        return 'whatsapp';
+      } catch { /* fall through to the share sheet */ }
+    }
+    await Share.share({ message });
+    return 'shared';
+  },
+
+  /** Every customer the shop has billed, with what each still owes. */
+  async customers(params: { shopId?: string; owing?: boolean } = {}): Promise<{
+    customers: LedgerCustomer[]; totalOutstanding: number; owingCount: number;
+  }> {
+    const { data } = await api.get('/invoices/customers', {
+      params: { shopId: params.shopId, owing: params.owing ? 'true' : undefined },
+    });
+    return data ?? { customers: [], totalOutstanding: 0, owingCount: 0 };
+  },
+
+  /** One customer's bills, newest first. `key` comes from the list. */
+  async customer(key: string, shopId?: string): Promise<{
+    key: string; name: string; phone: string;
+    bills: number; billed: number; outstanding: number; invoices: Invoice[];
+  }> {
+    const { data } = await api.get(`/invoices/customers/${encodeURIComponent(key)}`, {
+      params: { shopId },
+    });
+    return data;
+  },
 };
+
+/**
+ * An Indian mobile number as WhatsApp wants it, or null if it cannot be one.
+ *
+ * Numbers reach the counter as ten digits, or with 0, 91 or +91 in front, and
+ * sometimes with spaces or dashes through the middle. Anything that is not a
+ * plausible mobile is rejected rather than guessed at — opening a chat with
+ * the wrong person is worse than falling back to the share sheet.
+ */
+export function whatsappNumber(phone?: string): string | null {
+  const digits = (phone || '').replace(/\D/g, '');
+  if (!digits) return null;
+  if (digits.length === 10) return /^[6-9]/.test(digits) ? `91${digits}` : null;
+  if (digits.length === 11 && digits.startsWith('0')) {
+    return /^[6-9]/.test(digits.slice(1)) ? `91${digits.slice(1)}` : null;
+  }
+  if (digits.length === 12 && digits.startsWith('91')) {
+    return /^[6-9]/.test(digits.slice(2)) ? digits : null;
+  }
+  return null;
+}

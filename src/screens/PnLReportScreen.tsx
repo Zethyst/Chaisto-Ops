@@ -41,6 +41,8 @@ export default function PnLReportScreen() {
   const [wastage, setWastage] = useState(0);
   const [tradingDays, setTradingDays] = useState(0);
   const [invoiceCount, setInvoiceCount] = useState(0);
+  const [costOfGoods, setCostOfGoods] = useState(0);
+  const [costCoverage, setCostCoverage] = useState({ lines: 0, priced: 0 });
 
   const load = async () => {
     setLoading(true);
@@ -58,6 +60,8 @@ export default function PnLReportScreen() {
       setRevenue(rev);
       setInvoiceCount(analytics?.summary?.invoiceCount || 0);
       setTradingDays(analytics?.summary?.tradingDays || 0);
+      setCostOfGoods(analytics?.summary?.costOfGoods || 0);
+      setCostCoverage(analytics?.summary?.costCoverage || { lines: 0, priced: 0 });
 
       const expTotal = expList.reduce((s: number, e: any) => s + (e.amount || 0), 0);
       setExpenses(expTotal);
@@ -78,8 +82,20 @@ export default function PnLReportScreen() {
 
   useEffect(() => { load(); }, [month]);
 
-  const profit = revenue - expenses - wastage;
+  /**
+   * Cost of goods belongs in here.
+   *
+   * This read `revenue - expenses - wastage` and called it profit, with the
+   * cost of the stock sold left out entirely — because nothing recorded what
+   * stock cost until purchases existed. On a quarter margin that overstated
+   * profit about fourfold, and it is the number an owner decides to hire or
+   * restock on.
+   */
+  const grossProfit = revenue - costOfGoods;
+  const profit = grossProfit - expenses - wastage;
   const margin = revenue > 0 ? ((profit / revenue) * 100).toFixed(1) : '0';
+  // A margin drawn from half-costed lines misleads more than no margin does.
+  const costGap = costCoverage.lines > 0 && costCoverage.priced < costCoverage.lines;
 
   const PnLRow = ({ label, value, color, bold }: { label: string; value: number; color: string; bold?: boolean }) => (
     <View style={[styles.pnlRow, bold && styles.pnlRowBold]}>
@@ -136,6 +152,13 @@ export default function PnLReportScreen() {
             <Text style={styles.cardTitle}>{t('pnlStatement')}</Text>
 
             <PnLRow label={t('totalRevenue')} value={revenue} color={COLORS.success} />
+            <PnLRow label={t('costOfGoodsSold')} value={-costOfGoods} color={COLORS.danger} />
+            <PnLRow
+              label={t('grossProfit')}
+              value={grossProfit}
+              color={grossProfit >= 0 ? COLORS.success : COLORS.danger}
+              bold
+            />
             <View style={styles.divider} />
 
             <Text style={styles.subheading}>{t('screenExpenses')}</Text>
@@ -156,6 +179,11 @@ export default function PnLReportScreen() {
 
             <View style={styles.divider} />
             <PnLRow label={t('netProfitLoss')} value={profit} color={profit >= 0 ? COLORS.success : COLORS.danger} bold />
+            {costGap && (
+              <Text style={styles.costWarning}>
+                {costCoverage.priced} {t('of')} {costCoverage.lines} {t('linesHaveACost')}
+              </Text>
+            )}
           </View>
 
           <Text style={styles.disclaimer}>
@@ -226,6 +254,10 @@ const styles = StyleSheet.create({
   },
   cardTitle: { fontSize: FONT_SIZE.lg, fontWeight: '800', color: COLORS.black, marginBottom: SPACING.lg },
   subheading: { fontSize: FONT_SIZE.sm, fontWeight: '700', color: COLORS.muted, marginTop: SPACING.md, marginBottom: SPACING.sm, letterSpacing: 0.5 },
+  costWarning: {
+    fontSize: 11, color: '#B26B00', fontWeight: '600',
+    marginTop: 8, lineHeight: 15,
+  },
   pnlRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8 },
   pnlRowBold: { paddingTop: SPACING.sm },
   pnlLabel: { fontSize: FONT_SIZE.md, color: COLORS.dark },

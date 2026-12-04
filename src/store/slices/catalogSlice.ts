@@ -73,6 +73,33 @@ export const getSellableUnits = (product: Product): SellableUnit[] => {
 };
 
 /**
+ * The same units at trade rates.
+ *
+ * A hardware shop runs two prices: one for the walk-in who wants four screws,
+ * and one for the mason buying for a site. The counter could already override a
+ * rate line by line, which meant typing the trade rate from memory on every
+ * line of every contractor's bill.
+ *
+ * A product sold in pack sizes has one contractor rate rather than one per
+ * pack, so the trade discount is taken as a ratio off the base rate and applied
+ * across the sizes. That keeps a box of a hundred consistent with a single
+ * screw, which is what a contractor would check first.
+ */
+export const contractorUnits = (product: Product): SellableUnit[] => {
+  const units = getSellableUnits(product);
+  const trade = product.contractorPrice ?? 0;
+  if (trade <= 0 || product.price <= 0) return units;
+
+  const ratio = trade / product.price;
+  return units.map((u) => ({
+    ...u,
+    price: u.variantKey
+      ? Math.round(u.price * ratio * 100) / 100
+      : trade,
+  }));
+};
+
+/**
  * Price of one stock unit of a product. For a product sold in pack sizes this
  * is the whole-pack rate, which is what stock counts are valued at.
  */

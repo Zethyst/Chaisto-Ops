@@ -24,6 +24,13 @@ const invoiceLineSchema = new mongoose.Schema({
   taxableValue: { type: Number, default: 0 },
   gstAmount: { type: Number, default: 0 },
   lineTotal: { type: Number, default: 0 },
+  /**
+   * What one unit cost the shop, taken off the rack's moving average when the
+   * bill was raised. Stamped in rather than looked up later for the same
+   * reason as the rate: a supplier's price rise must not rewrite the margin on
+   * a sale that has already happened.
+   */
+  costAtSale: { type: Number, default: 0, min: 0 },
 }, { _id: false });
 
 const customerSchema = new mongoose.Schema({
@@ -91,6 +98,18 @@ const invoiceSchema = new mongoose.Schema({
   notes: { type: String, default: '' },
 
   /**
+   * Set by the phone for a bill raised with no connection.
+   *
+   * The queue retries until the server answers, and a reply lost on the way
+   * back looks exactly like a request that never arrived — so without this a
+   * flaky connection bills the customer twice. Unique and sparse: bills raised
+   * online carry nothing here.
+   */
+  clientRef: { type: String, default: undefined },
+  /** True when the bill was written on the phone first and synced afterwards. */
+  raisedOffline: { type: Boolean, default: false },
+
+  /**
    * Lets the customer open their own copy without an account. It is a random
    * 24-byte secret rather than the invoice id, because ids are guessable in
    * sequence and a bill carries a name, a phone number and an address.
@@ -112,5 +131,6 @@ invoiceSchema.index({ shopId: 1, date: -1 });
 invoiceSchema.index({ invoiceNo: 1 }, { unique: true });
 invoiceSchema.index({ status: 1 });
 invoiceSchema.index({ 'customer.phone': 1 });
+invoiceSchema.index({ clientRef: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model('Invoice', invoiceSchema);

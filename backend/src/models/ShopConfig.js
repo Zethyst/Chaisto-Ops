@@ -23,6 +23,15 @@ const productSchema = new mongoose.Schema({
   category: { type: String, enum: PRODUCT_CATEGORIES, default: 'other' },
   price: { type: Number, required: true, min: 0 },
   costPrice: { type: Number, min: 0 },
+  /**
+   * The rate a contractor pays, where it differs from the counter rate.
+   *
+   * Hardware shops run two prices: one for the walk-in who wants four screws
+   * and one for the mason buying for a site. The counter had per-line rate
+   * overrides, which meant typing the trade rate from memory on every line.
+   * Zero or unset means there is no separate rate and the counter rate stands.
+   */
+  contractorPrice: { type: Number, min: 0, default: 0 },
   gstRate: { type: Number, default: 18, min: 0, max: 100 },
   active: { type: Boolean, default: true },
   sortOrder: { type: Number, default: 0 },

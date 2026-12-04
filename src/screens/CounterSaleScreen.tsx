@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
@@ -11,12 +11,13 @@ import {
   ensureFreshCart, addToCart, removeFromCart,
   setCustomerName, setCustomerPhone, setCustomerGstin, setCartNotes, clearCart,
   setLineDiscount, setBillDiscount,
-  fetchCatalog, getSellableUnits, SellableUnit,
+  fetchCatalog, getSellableUnits, contractorUnits, SellableUnit,
 } from '../store/slices/catalogSlice';
 import { PRODUCT_CATEGORIES } from '../constants/defaultProducts';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, SHADOWS } from '../constants';
 import { computeInvoiceTotals, isInterState, inr, splitUncollected } from '../utils/invoiceTotals';
 import { invoiceService } from '../services/invoiceService';
+import { billingService } from '../services/billingService';
 import { Invoice, InvoiceDraftLine, PaymentMode, Product } from '../types';
 import { haptics } from '../utils/haptics';
 import { showAlert } from '../components/AppAlert';
@@ -134,7 +135,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
   const dispatch = useDispatch<AppDispatch>();
   const insets = useSafeAreaInsets();
   const user = useSelector((st: RootState) => st.auth.user);
-  const { products, cart, pricesIncludeTax, stateCode, isLoaded } =
+  const { products, cart, pricesIncludeTax, stateCode, invoicePrefix, isLoaded } =
     useSelector((st: RootState) => st.catalog);
 
   const [category, setCategory] = useState<string>('all');
@@ -151,6 +152,16 @@ export default function CounterSaleScreen({ navigation, route }: any) {
    * to udhaar outright needs no tick — choosing it says the same thing.
    */
   const [splitOnUdhaar, setSplitOnUdhaar] = useState(false);
+  /**
+   * Bills this sale at trade rates.
+   *
+   * It is a property of the customer, not of the catalogue, so it lives with
+   * the sale rather than being saved anywhere: the next walk-in must not
+   * inherit the last mason's prices.
+   */
+  const [contractorMode, setContractorMode] = useState(false);
+  /** Bills written with no connection and not yet sent. */
+  const [pendingBills, setPendingBills] = useState(0);
   const [splitCash, setSplitCash] = useState('');
   const [splitUpi, setSplitUpi] = useState('');
   const [splitCard, setSplitCard] = useState('');
@@ -160,13 +171,40 @@ export default function CounterSaleScreen({ navigation, route }: any) {
     if (user?.shopId) dispatch(fetchCatalog(user.shopId));
   }, [dispatch, user?.shopId]);
 
+  /**
+   * Sends anything the phone billed while it had no connection.
+   *
+   * Opening the counter is the moment worth trying: it is the screen the
+   * shopkeeper lands on, and the catalogue fetch beside it has just established
+   * whether there is a line. Anything that fails stays queued, so running this
+   * often costs nothing.
+   */
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const waiting = await billingService.pendingCount();
+      if (!alive) return;
+      setPendingBills(waiting);
+      if (!waiting) return;
+
+      const { remaining } = await billingService.sync();
+      if (alive) setPendingBills(remaining);
+    })();
+    return () => { alive = false; };
+  }, [isLoaded]);
+
   // Every sellable line in the catalogue, indexed so the cart can be priced
   // without walking the product list again for each line.
+  const unitsFor = useCallback(
+    (product: Product) => (contractorMode ? contractorUnits(product) : getSellableUnits(product)),
+    [contractorMode],
+  );
+
   const unitsByKey = useMemo(() => {
     const map = new Map<string, SellableUnit>();
-    products.forEach((p) => getSellableUnits(p).forEach((u) => map.set(u.unitKey, u)));
+    products.forEach((p) => unitsFor(p).forEach((u) => map.set(u.unitKey, u)));
     return map;
-  }, [products]);
+  }, [products, unitsFor]);
 
   const visibleProducts = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -266,7 +304,10 @@ export default function CounterSaleScreen({ navigation, route }: any) {
 
     setSaving(true);
     try {
-      const invoice = await invoiceService.create({
+      // Through the queue, not straight at the API: with no connection the bill
+      // is numbered and totalled on the phone and sent when there is one, so a
+      // dead line never stops a sale.
+      const { invoice, queued } = await billingService.raise({
         shopId: user.shopId,
         items: draftLines,
         customer: {
@@ -279,13 +320,20 @@ export default function CounterSaleScreen({ navigation, route }: any) {
         onUdhaar,
         billDiscount: cart.billDiscount.value > 0 ? cart.billDiscount : undefined,
         notes: cart.notes.trim(),
+      }, {
+        pricesIncludeTax,
+        interState,
+        invoicePrefix,
+        shopName: user.shopName,
       });
       haptics.success();
+      if (queued) setPendingBills(await billingService.pendingCount());
       setSaved(invoice);
       setCheckoutOpen(false);
       dispatch(clearCart());
       setPaymentMode('cash');
       setSplitOnUdhaar(false);
+      setContractorMode(false);
       setSplitCash(''); setSplitUpi(''); setSplitCard('');
     } catch (err) {
       haptics.error();
@@ -346,9 +394,22 @@ export default function CounterSaleScreen({ navigation, route }: any) {
           {saved.balanceDue > 0 && (
             <Text style={s.doneDue}>₹{inr(saved.balanceDue)} {t('stillDue')}</Text>
           )}
+          {saved.raisedOffline && (
+            <Text style={s.doneOffline}>{t('savedOnPhoneOnly')}</Text>
+          )}
 
           <TouchableOpacity style={s.primaryBtn} onPress={handlePrint}>
             <Text style={s.primaryBtnText}>{t('printOrPdf')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={s.secondaryBtn}
+            onPress={async () => {
+              haptics.light();
+              const how = await invoiceService.sendOnWhatsApp(saved, user?.shopName);
+              if (how === 'shared') haptics.light();
+            }}
+          >
+            <Text style={s.secondaryBtnText}>{t('sendOnWhatsapp')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={s.secondaryBtn}
@@ -388,6 +449,25 @@ export default function CounterSaleScreen({ navigation, route }: any) {
           <Text style={s.headerLinkText}>{t('billsTotal')}</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Unsent bills are shown at the counter rather than buried in a settings
+          screen: the shopkeeper needs to know the server has not got them
+          before the phone is wiped or reinstalled. */}
+      {pendingBills > 0 && (
+        <TouchableOpacity
+          style={s.offlineBanner}
+          onPress={async () => {
+            haptics.light();
+            const { remaining } = await billingService.sync();
+            setPendingBills(remaining);
+          }}
+        >
+          <Text style={s.offlineBannerText}>
+            {pendingBills} {pendingBills === 1 ? t('billWaitingToSend') : t('billsWaitingToSend')}
+          </Text>
+          <Text style={s.offlineBannerAction}>{t('sendNow')}</Text>
+        </TouchableOpacity>
+      )}
 
       <TextInput
         style={s.search}
@@ -435,7 +515,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
           <ProductCard
             key={product.key}
             product={product}
-            units={getSellableUnits(product)}
+            units={unitsFor(product)}
             lines={cart.lines}
             onAdd={(k) => { haptics.light(); dispatch(addToCart({ key: k })); }}
             onRemove={(k) => { haptics.light(); dispatch(removeFromCart({ key: k })); }}
@@ -609,6 +689,19 @@ export default function CounterSaleScreen({ navigation, route }: any) {
               {interState && (
                 <Text style={s.hint}>{t('igstNote')}</Text>
               )}
+
+              <TouchableOpacity
+                style={[s.tradeToggle, contractorMode && s.tradeToggleOn]}
+                onPress={() => { haptics.selection(); setContractorMode((v) => !v); }}
+              >
+                <View style={[s.checkbox, contractorMode && s.checkboxOn]}>
+                  {contractorMode && <Text style={s.checkboxTick}>✓</Text>}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.tradeToggleText}>{t('contractorRates')}</Text>
+                  <Text style={s.tradeToggleHint}>{t('contractorRatesHint')}</Text>
+                </View>
+              </TouchableOpacity>
 
               <Text style={s.fieldLabel}>{t('payment')}</Text>
               <View style={s.modeRow}>
@@ -889,6 +982,20 @@ const s = StyleSheet.create({
   checkboxOn: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
   checkboxTick: { color: COLORS.white, fontSize: FONT_SIZE.sm, fontWeight: '800' },
   udhaarToggleText: { fontSize: FONT_SIZE.sm, color: COLORS.medium, fontWeight: '600' },
+  tradeToggle: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
+    marginTop: SPACING.lg, padding: SPACING.md,
+    borderRadius: BORDER_RADIUS.md, borderWidth: 1, borderColor: COLORS.border,
+  },
+  tradeToggleOn: { borderColor: COLORS.primary, backgroundColor: COLORS.primaryBg },
+  tradeToggleText: { fontSize: FONT_SIZE.sm, fontWeight: '700', color: COLORS.dark },
+  tradeToggleHint: { fontSize: FONT_SIZE.xs, color: COLORS.muted, marginTop: 1 },
+  offlineBanner: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: COLORS.warningBg, paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
+  },
+  offlineBannerText: { flex: 1, fontSize: FONT_SIZE.sm, color: COLORS.dark, fontWeight: '600' },
+  offlineBannerAction: { fontSize: FONT_SIZE.sm, color: COLORS.primaryDark, fontWeight: '800' },
 
   primaryBtn: {
     backgroundColor: COLORS.primary, borderRadius: BORDER_RADIUS.md,
@@ -924,5 +1031,9 @@ const s = StyleSheet.create({
   doneDue: {
     fontSize: FONT_SIZE.md, color: COLORS.warning, fontWeight: '700',
     textAlign: 'center', marginTop: 4,
+  },
+  doneOffline: {
+    fontSize: FONT_SIZE.sm, color: COLORS.warning, fontWeight: '600',
+    textAlign: 'center', marginTop: SPACING.sm, lineHeight: 18,
   },
 });

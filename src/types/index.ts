@@ -117,6 +117,11 @@ export interface Product {
    * than parsing a name like "MS Hex Bolt M10x50". Empty until one is taken.
    */
   imageUrl?: string;
+  /**
+   * The rate a contractor pays, where it differs. Zero or unset means the
+   * counter rate stands for everyone.
+   */
+  contractorPrice?: number;
   /** When present, the product sells per variant and `price` is the base rate. */
   variants?: ProductVariant[];
   /**
@@ -171,6 +176,153 @@ export interface InvoiceLine {
   taxableValue: number;
   gstAmount: number;
   lineTotal: number;
+  /**
+   * What one unit cost the shop, stamped on when the bill was raised so a
+   * supplier's later price rise cannot rewrite a margin already earned.
+   */
+  costAtSale?: number;
+}
+
+export interface PurchaseLine {
+  sku?: string;
+  productKey?: string;
+  name: string;
+  hsn?: string;
+  unit: string;
+  qty: number;
+  /** What one unit cost, as the supplier's bill quotes it. */
+  rate: number;
+  gstRate: number;
+  taxableValue?: number;
+  gstAmount?: number;
+  lineTotal?: number;
+}
+
+export interface Supplier {
+  name: string;
+  phone?: string;
+  gstin?: string;
+}
+
+/** A supplier's bill: stock in, money out, input GST to claim. */
+export interface Purchase {
+  id?: string;
+  _id?: string;
+  shopId: string;
+  billNo?: string;
+  date: string;
+  supplier: Supplier;
+  items: PurchaseLine[];
+  costsIncludeTax: boolean;
+  interState: boolean;
+  subtotal: number;
+  gstTotal: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  roundOff: number;
+  grandTotal: number;
+  paymentMode: PaymentMode;
+  payment: InvoicePaymentSplit;
+  amountPaid: number;
+  /** Owed to the supplier — udhaar in the other direction. */
+  balanceDue: number;
+  status: 'paid' | 'partial' | 'credit' | 'cancelled';
+  notes?: string;
+  cancelledReason?: string;
+  createdAt?: string;
+}
+
+/** One line of the day close. */
+export interface DayClose {
+  date: string;
+  sales: {
+    bills: number; billed: number; collected: number;
+    cash: number; upi: number; card: number;
+    udhaarGiven: number; gstCollected: number; discountGiven: number;
+  };
+  purchases: {
+    bills: number; bought: number;
+    cash: number; upi: number; card: number; onCredit: number; gstPaid: number;
+  };
+  costOfGoods: number;
+  /** How many sold lines had a cost behind them, so a margin can be trusted. */
+  costCoverage: { lines: number; priced: number };
+  expenses: { total: number; count: number };
+  wastage: { total: number; count: number };
+  grossProfit: number;
+  grossMarginPct: number;
+  netProfit: number;
+  cash: { in: number; out: number; expectedInDrawer: number };
+  /** Input GST less output GST: positive is a claim, negative is payable. */
+  gstPosition: number;
+}
+
+/** A customer as the ledger sees them, across every bill they have had. */
+export interface LedgerCustomer {
+  /** Phone where there is one, else the lowercased name. */
+  key: string;
+  name: string;
+  phone: string;
+  gstin: string;
+  bills: number;
+  billed: number;
+  outstanding: number;
+  lastBill: string;
+  firstBill: string;
+}
+
+export interface SupplierPayable {
+  _id: string;
+  supplierName: string;
+  phone: string;
+  owed: number;
+  bills: number;
+  oldest: string;
+}
+
+export interface ReorderItem {
+  id: string;
+  name: string;
+  sku: string;
+  unit: string;
+  currentStock: number;
+  minThreshold: number;
+  suggestedQty: number;
+  avgCost: number;
+  lastSupplier: string;
+  lastSupplierPhone: string;
+  lastRate: number;
+  lastBoughtOn: string;
+  estimatedCost: number;
+}
+
+export interface Gstr1Row {
+  invoiceNo: string;
+  date: string;
+  customerName: string;
+  customerGstin: string;
+  placeOfSupply: string;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  total: number;
+}
+
+export interface Gstr1Report {
+  month: string;
+  gstin: string;
+  stateCode: string;
+  invoiceCount: number;
+  b2b: Gstr1Row[];
+  b2c: Gstr1Row[];
+  hsnSummary: {
+    hsn: string; gstRate: number; unit: string;
+    qty: number; taxableValue: number; gstAmount: number;
+  }[];
+  cancelled: { invoiceNo: string; date: string; reason: string }[];
+  totals: { taxableValue: number; cgst: number; sgst: number; igst: number; grandTotal: number };
 }
 
 export interface InvoicePaymentSplit {
@@ -215,6 +367,10 @@ export interface Invoice {
   amountPaid: number;
   /** Still owed. Non-zero only on a bill the counter put on udhaar. */
   balanceDue: number;
+  /** Set when the bill was written on the phone with no connection. */
+  raisedOffline?: boolean;
+  /** The phone's own key for a bill it queued, so a retry cannot duplicate it. */
+  clientRef?: string;
 
   /** `credit` when nothing was collected, `partial` when something was. */
   status: 'paid' | 'partial' | 'credit' | 'cancelled';
@@ -252,6 +408,11 @@ export interface AnalyticsSummary {
     totalCash: number;
     totalUPI: number;
     totalCard: number;
+    /** What the goods sold in this window cost the shop. */
+    costOfGoods: number;
+    grossProfit: number;
+    /** How many sold lines had a cost behind them, so a margin can be trusted. */
+    costCoverage: { lines: number; priced: number };
     /** Credit extended inside the window — a flow. */
     creditGiven: number;
     /** Everything still owed, whenever it was billed — a balance, not a flow. */

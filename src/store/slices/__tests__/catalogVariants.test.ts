@@ -8,6 +8,7 @@ import reducer, {
   unitsForProduct, stockUnitsForProduct, revenueForProduct, pricePerStockUnit, marginPct,
   addToCart, removeFromCart, setCartQty, setProductVarianted, updateProductVariant,
   setCustomerGstin, clearCart,
+  contractorUnits,
 } from '../catalogSlice';
 import { DEFAULT_PRODUCTS } from '../../../constants/defaultProducts';
 import { Product } from '../../../types';
@@ -212,5 +213,53 @@ describe('catalogues saved before a field existed', () => {
       payload: { products: s.products },
     });
     expect(refetched.products.find(p => p.key === 'pvcPipe1')!.variants).toBeUndefined();
+  });
+});
+
+/**
+ * Trade rates.
+ *
+ * A shop prices a walk-in and a mason differently, and the counter's only tool
+ * for that was typing over the rate on every line. A product sold in pack sizes
+ * has one contractor rate rather than one per pack, so the discount applies as
+ * a ratio — a box of a hundred has to stay consistent with a single screw.
+ */
+describe('contractor rates', () => {
+  const withTrade = (over: Partial<Product>): Product => ({
+    ...bulb, contractorPrice: 90, ...over,
+  } as Product);
+
+  it('uses the contractor rate for a single-rate product', () => {
+    const units = contractorUnits(withTrade({ price: 110 }));
+    expect(units[0].price).toBe(90);
+  });
+
+  it('leaves the counter rate alone when no trade rate is set', () => {
+    const units = contractorUnits({ ...bulb, contractorPrice: 0 } as Product);
+    expect(units[0].price).toBe(bulb.price);
+  });
+
+  it('leaves it alone when the field was never filled in', () => {
+    const units = contractorUnits(bulb);
+    expect(units[0].price).toBe(bulb.price);
+  });
+
+  it('carries the same discount across pack sizes', () => {
+    // 85 a metre becomes 68, so the 3m length follows at the same ratio
+    const piped = { ...pipe, price: 85, contractorPrice: 68 } as Product;
+    const counter = getSellableUnits(piped);
+    const trade = contractorUnits(piped);
+
+    const ratio = 68 / 85;
+    trade.forEach((u, i) => {
+      expect(u.price).toBeCloseTo(counter[i].price * ratio, 2);
+    });
+  });
+
+  it('keeps every other field, so the line still bills correctly', () => {
+    const [unit] = contractorUnits(withTrade({ price: 110 }));
+    expect(unit.sku).toBe(bulb.sku);
+    expect(unit.gstRate).toBe(bulb.gstRate);
+    expect(unit.unitKey).toBe(bulb.key);
   });
 });

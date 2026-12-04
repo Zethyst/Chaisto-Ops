@@ -96,6 +96,29 @@ async function drawDownStock(invoice, { reverse = false } = {}) {
   }
 }
 
+/**
+ * Stamps each line with what the goods cost, for cost of goods on the P&L.
+ *
+ * The rack's moving average is the real figure, because it came from supplier
+ * bills. The catalogue's `costPrice` is a fallback for a product nobody tracks
+ * stock on — better than nothing, and nothing is what there was. A line with
+ * neither is left at zero, which overstates margin rather than inventing a cost.
+ */
+async function stampCosts(shopId, items, config) {
+  const skus = items.map((i) => i.sku).filter(Boolean);
+  const racks = skus.length
+    ? await InventoryItem.find({ shopId, sku: { $in: skus } }).select('sku avgCost')
+    : [];
+  const costBySku = new Map(racks.map((r) => [r.sku, r.avgCost]));
+  const catalogue = new Map((config?.products || []).map((p) => [p.sku, p.costPrice]));
+
+  return items.map((line) => {
+    const fromRack = Number(costBySku.get(line.sku)) || 0;
+    const fromCatalogue = Number(catalogue.get(line.sku)) || 0;
+    return { ...line, costAtSale: round2(fromRack || fromCatalogue || 0) };
+  });
+}
+
 // ─── POST /v1/invoices — raise a bill ────────────────────────────────────────
 router.post('/', authenticate, [
   body('items').isArray({ min: 1, max: 100 }).withMessage('Add at least one item to the bill'),
@@ -114,6 +137,8 @@ router.post('/', authenticate, [
   body('date').optional().matches(/^\d{4}-\d{2}-\d{2}$/),
   body('paymentMode').optional().isIn(['cash', 'upi', 'card', 'credit', 'split']),
   body('onUdhaar').optional().isBoolean(),
+  body('clientRef').optional().isString().trim().isLength({ min: 8, max: 64 }),
+  body('invoiceNo').optional().isString().trim().isLength({ min: 3, max: 40 }),
   body('billDiscount.type').optional().isIn(['amount', 'percent']),
   body('billDiscount.value').optional().isFloat({ min: 0, max: 1000000 }),
 ], async (req, res) => {
@@ -127,6 +152,15 @@ router.post('/', authenticate, [
   if (date > today()) return res.status(400).json({ error: 'Cannot bill for a future date' });
 
   try {
+    // A bill raised offline is retried until the server answers, and an answer
+    // lost on the way back is indistinguishable from a request that never
+    // arrived. Returning the bill that is already saved makes the retry
+    // harmless instead of billing the customer twice.
+    if (req.body.clientRef) {
+      const already = await Invoice.findOne({ clientRef: req.body.clientRef });
+      if (already) return res.status(200).json(withPrintUrl(req, already));
+    }
+
     const [shop, config] = await Promise.all([
       Shop.findById(shopId).select('name'),
       ShopConfig.findOne({ shopId }),
@@ -158,8 +192,26 @@ router.post('/', authenticate, [
     }
 
     const fy = financialYear(date);
-    const seq = await InvoiceCounter.next(shopId, fy);
-    const invoiceNo = formatInvoiceNo(config?.invoicePrefix || 'SRH', fy, seq);
+    const prefix = config?.invoicePrefix || 'SRH';
+
+    // A phone with no connection takes the next number itself. One person works
+    // this counter, so nobody else can have taken it — the server's job is to
+    // honour it and move its own series past it, not to hand out a second one.
+    let invoiceNo;
+    const claimed = typeof req.body.invoiceNo === 'string' ? req.body.invoiceNo.trim() : '';
+    if (claimed) {
+      const expected = new RegExp(`^${prefix}/${fy}/\\d{4,}$`);
+      if (!expected.test(claimed)) {
+        return res.status(400).json({ error: `"${claimed}" is not a number in this shop's series` });
+      }
+      if (await Invoice.exists({ invoiceNo: claimed })) {
+        return res.status(409).json({ error: `${claimed} is already saved` });
+      }
+      invoiceNo = claimed;
+      await InvoiceCounter.catchUpTo(shopId, fy, Number(claimed.split('/').pop()));
+    } else {
+      invoiceNo = formatInvoiceNo(prefix, fy, await InvoiceCounter.next(shopId, fy));
+    }
 
     const invoice = await Invoice.create({
       invoiceNo,
@@ -167,7 +219,7 @@ router.post('/', authenticate, [
       shopName: shop.name,
       date,
       customer: req.body.customer || {},
-      items: totals.items,
+      items: await stampCosts(shopId, totals.items, config),
       pricesIncludeTax,
       interState,
       subtotal: totals.subtotal,
@@ -186,6 +238,8 @@ router.post('/', authenticate, [
       balanceDue: settled.balanceDue,
       status: settled.status,
       notes: req.body.notes || '',
+      clientRef: req.body.clientRef || undefined,
+      raisedOffline: !!claimed,
     });
 
     // Stock keeps moving even if the rack is not set up — never fail the sale.
@@ -342,6 +396,23 @@ router.get('/analytics', authenticate, async (req, res) => {
       },
     ]);
 
+    // Cost of what sold in the window, off each bill's own lines. The P&L had
+    // no cost of goods in it at all and called revenue minus overheads profit.
+    const [cost] = await Invoice.aggregate([
+      { $match: match },
+      { $unwind: '$items' },
+      {
+        $group: {
+          _id: null,
+          costOfGoods: { $sum: { $multiply: ['$items.qty', { $ifNull: ['$items.costAtSale', 0] }] } },
+          lines: { $sum: 1 },
+          linesPriced: {
+            $sum: { $cond: [{ $gt: [{ $ifNull: ['$items.costAtSale', 0] }, 0] }, 1, 0] },
+          },
+        },
+      },
+    ]);
+
     const daily = await Invoice.aggregate([
       { $match: match },
       {
@@ -394,6 +465,10 @@ router.get('/analytics', authenticate, async (req, res) => {
         totalRevenue: round2(base.totalRevenue),
         gstCollected: round2(base.gstCollected),
         discountTotal: round2(base.discountTotal),
+        costOfGoods: round2(cost?.costOfGoods || 0),
+        grossProfit: round2((base.totalRevenue || 0) - (cost?.costOfGoods || 0)),
+        /** How much of what sold had a cost behind it, so a margin can be trusted. */
+        costCoverage: { lines: cost?.lines || 0, priced: cost?.linesPriced || 0 },
         creditOutstanding: round2(outstanding?.creditOutstanding || 0),
         /** How many bills that balance is spread across. */
         billsOwing: outstanding?.billsOwing || 0,
@@ -465,6 +540,112 @@ router.get('/:id/print', async (req, res) => {
   } catch (err) {
     console.error('[invoices] print failed', err);
     res.status(500).type('html').send('<h1>Could not render this invoice</h1>');
+  }
+});
+
+/**
+ * The customer ledger — udhaar as a shopkeeper thinks of it.
+ *
+ * A bill knows it is owed ₹294. Nobody asks that. The question is "how much
+ * does Ramesh owe", and until this existed the app could not answer it, so
+ * udhaar past a dozen debts went back into a notebook.
+ *
+ * Customers are grouped by phone number, which is the only thing a walk-in
+ * reliably gives and is already indexed. A customer with no number falls back
+ * to their name, lowercased — imperfect, but it keeps "Ramesh Kumar" on one
+ * line instead of one line per bill, and the alternative is leaving them out.
+ *
+ * Outstanding is deliberately not windowed by date: a debt from six weeks ago
+ * is still owed today.
+ */
+// ─── GET /v1/invoices/customers ───────────────────────────────────
+router.get('/customers', authenticate, async (req, res) => {
+  const shopId = resolveShopId(req, req.query.shopId);
+  try {
+    const match = { status: { $ne: 'cancelled' } };
+    if (shopId) match.shopId = new mongoose.Types.ObjectId(shopId);
+    if (req.query.owing === 'true') match.balanceDue = { $gt: 0 };
+
+    const rows = await Invoice.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: {
+            $cond: [
+              { $gt: [{ $strLenCP: { $ifNull: ['$customer.phone', ''] } }, 0] },
+              '$customer.phone',
+              { $toLower: { $ifNull: ['$customer.name', 'cash customer'] } },
+            ],
+          },
+          name: { $last: '$customer.name' },
+          phone: { $last: '$customer.phone' },
+          gstin: { $last: '$customer.gstin' },
+          bills: { $sum: 1 },
+          billed: { $sum: '$grandTotal' },
+          outstanding: { $sum: '$balanceDue' },
+          lastBill: { $max: '$date' },
+          firstBill: { $min: '$date' },
+        },
+      },
+      { $sort: { outstanding: -1, billed: -1 } },
+      { $limit: 500 },
+    ]);
+
+    const customers = rows.map((r) => ({
+      key: r._id,
+      name: r.name || 'Cash Customer',
+      phone: r.phone || '',
+      gstin: r.gstin || '',
+      bills: r.bills,
+      billed: round2(r.billed),
+      outstanding: round2(r.outstanding),
+      lastBill: r.lastBill,
+      firstBill: r.firstBill,
+    }));
+
+    res.json({
+      customers,
+      totalOutstanding: round2(customers.reduce((sum, c) => sum + c.outstanding, 0)),
+      owingCount: customers.filter((c) => c.outstanding > 0).length,
+    });
+  } catch (err) {
+    console.error('[invoices] customers failed', err);
+    res.status(500).json({ error: 'Could not build the customer list' });
+  }
+});
+
+// ─── GET /v1/invoices/customers/:key — one customer's bills ─────────────
+// `key` is the phone number where there is one, else the lowercased name, which
+// is what the list hands back.
+router.get('/customers/:key', authenticate, async (req, res) => {
+  const shopId = resolveShopId(req, req.query.shopId);
+  const key = String(req.params.key || '').trim();
+  if (!key) return res.status(400).json({ error: 'Which customer?' });
+
+  try {
+    const find = {
+      $or: [
+        { 'customer.phone': key },
+        { 'customer.phone': { $in: ['', null] }, 'customer.name': new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+      ],
+    };
+    if (shopId) find.shopId = shopId;
+
+    const invoices = await Invoice.find(find).sort({ date: -1, createdAt: -1 }).limit(200);
+    const live = invoices.filter((i) => i.status !== 'cancelled');
+
+    res.json({
+      key,
+      name: live[0]?.customer?.name || invoices[0]?.customer?.name || 'Cash Customer',
+      phone: live[0]?.customer?.phone || '',
+      bills: live.length,
+      billed: round2(live.reduce((s, i) => s + i.grandTotal, 0)),
+      outstanding: round2(live.reduce((s, i) => s + (i.balanceDue || 0), 0)),
+      invoices: invoices.map((i) => withPrintUrl(req, i)),
+    });
+  } catch (err) {
+    console.error('[invoices] customer detail failed', err);
+    res.status(500).json({ error: 'Could not load that customer' });
   }
 });
 

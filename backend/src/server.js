@@ -76,6 +76,8 @@ app.use('/v1/employees', require('./routes/employees'));
 app.use('/v1/attendance', require('./routes/attendance'));
 app.use('/v1/payroll', require('./routes/payroll'));
 app.use('/v1/invoices', require('./routes/invoices'));
+app.use('/v1/purchases', require('./routes/purchases'));
+app.use('/v1/reports', require('./routes/reports'));
 app.use('/v1/shop-config', require('./routes/shopConfig'));
 app.use('/v1/ai', require('./routes/ai'));
 

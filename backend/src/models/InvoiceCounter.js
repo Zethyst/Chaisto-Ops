@@ -28,4 +28,23 @@ invoiceCounterSchema.statics.next = async function (shopId, fy) {
   return doc.seq;
 };
 
+/**
+ * Moves the series up to a number a phone has already issued.
+ *
+ * One person works this counter, so a phone billing with no connection can
+ * take the next number itself and be right. What must not happen is the server
+ * handing that number out again when it comes back, so a synced bill drags the
+ * counter up behind it. Never downwards: `$max` leaves a counter that has gone
+ * further alone.
+ */
+invoiceCounterSchema.statics.catchUpTo = async function (shopId, fy, seq) {
+  const n = Number(seq);
+  if (!Number.isFinite(n) || n <= 0) return;
+  await this.updateOne(
+    { shopId, fy },
+    { $max: { seq: Math.floor(n) } },
+    { upsert: true, setDefaultsOnInsert: true },
+  );
+};
+
 module.exports = mongoose.model('InvoiceCounter', invoiceCounterSchema);

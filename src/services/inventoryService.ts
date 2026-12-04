@@ -1,5 +1,5 @@
 import { createApiClient } from './apiClient';
-import { InventoryItem } from '../types';
+import { InventoryItem, ReorderItem } from '../types';
 
 const api = createApiClient();
 
@@ -43,5 +43,16 @@ export const inventoryService = {
   async getTransactions(shopId: string): Promise<InventoryTransaction[]> {
     const response = await api.get(`/inventory/${shopId}/transactions`);
     return response.data;
+  },
+
+  /**
+   * What needs buying, with who last supplied it and what they charged — a
+   * list that can be read down the phone to a supplier.
+   */
+  async getReorderList(shopId: string): Promise<{
+    items: ReorderItem[]; outOfStock: number; totalEstimate: number;
+  }> {
+    const response = await api.get(`/inventory/${shopId}/reorder`);
+    return response.data ?? { items: [], outOfStock: 0, totalEstimate: 0 };
   },
 };

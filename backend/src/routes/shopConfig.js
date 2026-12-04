@@ -59,6 +59,7 @@ router.patch('/:shopId', authenticate, [
   body('products.*.category').optional().isIn(PRODUCT_CATEGORIES),
   body('products.*.price').optional().isFloat({ min: 0, max: 1000000 }),
   body('products.*.costPrice').optional().isFloat({ min: 0, max: 1000000 }),
+  body('products.*.contractorPrice').optional().isFloat({ min: 0, max: 1000000 }),
   body('products.*.gstRate').optional().isFloat({ min: 0, max: 100 }),
   body('products.*.active').optional().isBoolean(),
   body('products.*.imageUrl').optional().isString().trim().isLength({ max: 500 }),

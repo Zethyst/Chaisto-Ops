@@ -28,6 +28,14 @@ const inventoryItemSchema = new mongoose.Schema({
   unit: { type: String, required: true }, // piece, box, metre, kg, litre, bag
   currentStock: { type: Number, default: 0, min: 0 },
   minThreshold: { type: Number, default: 0 },
+  /**
+   * Weighted average cost of what is on the rack, net of claimable GST.
+   *
+   * Maintained as stock arrives, and stamped onto an invoice line when
+   * something sells, so cost of goods is what the shop actually paid rather
+   * than a figure an admin typed into the catalogue once and forgot.
+   */
+  avgCost: { type: Number, default: 0, min: 0 },
   lastUpdated: { type: Date, default: Date.now },
 }, { timestamps: true });
 

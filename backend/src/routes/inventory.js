@@ -6,6 +6,85 @@ const notificationService = require('../services/notificationService');
 
 const router = express.Router();
 
+/**
+ * What needs buying, with who to buy it from.
+ *
+ * `minThreshold` was stored on every rack and used only to colour a number
+ * amber. The figure a shopkeeper wants is the list: what is short, how much to
+ * order, and what it cost last time — which is a thing you can read out over
+ * the phone to a supplier.
+ */
+// ─── GET /inventory/:shopId/reorder ───────────────────────────────
+router.get('/:shopId/reorder', authenticate, async (req, res) => {
+  try {
+    const items = await InventoryItem.find({ shopId: req.params.shopId }).sort({ name: 1 });
+    const short = items.filter((i) => i.currentStock <= (i.minThreshold || 0));
+
+    // Who last supplied each of them, so the list can be acted on rather than
+    // just read. One query for the lot: a reorder list is not worth N round
+    // trips, and a shop with two hundred racks would feel them.
+    const Purchase = require('../models/Purchase');
+    const skus = short.map((i) => i.sku).filter(Boolean);
+    const lastBought = skus.length
+      ? await Purchase.aggregate([
+        {
+          $match: {
+            shopId: short[0].shopId,
+            status: { $ne: 'cancelled' },
+            'items.sku': { $in: skus },
+          },
+        },
+        { $sort: { date: -1 } },
+        { $unwind: '$items' },
+        { $match: { 'items.sku': { $in: skus } } },
+        {
+          $group: {
+            _id: '$items.sku',
+            supplierName: { $first: '$supplier.name' },
+            supplierPhone: { $first: '$supplier.phone' },
+            lastRate: { $first: '$items.rate' },
+            lastDate: { $first: '$date' },
+          },
+        },
+      ])
+      : [];
+    const bySku = new Map(lastBought.map((r) => [r._id, r]));
+
+    res.json({
+      items: short.map((i) => {
+        const last = bySku.get(i.sku);
+        // Order back up to twice the threshold: enough to clear the warning and
+        // leave a buffer, which is what "how many shall I send" usually means.
+        const suggestedQty = Math.max(1, Math.ceil(((i.minThreshold || 0) * 2) - i.currentStock));
+        return {
+          id: i._id,
+          name: i.name,
+          sku: i.sku,
+          unit: i.unit,
+          currentStock: i.currentStock,
+          minThreshold: i.minThreshold,
+          suggestedQty,
+          avgCost: i.avgCost || 0,
+          lastSupplier: last?.supplierName || '',
+          lastSupplierPhone: last?.supplierPhone || '',
+          lastRate: last?.lastRate || 0,
+          lastBoughtOn: last?.lastDate || '',
+          estimatedCost: Math.round(suggestedQty * (last?.lastRate || i.avgCost || 0)),
+        };
+      }),
+      outOfStock: short.filter((i) => i.currentStock <= 0).length,
+      totalEstimate: short.reduce((sum, i) => {
+        const last = bySku.get(i.sku);
+        const qty = Math.max(1, Math.ceil(((i.minThreshold || 0) * 2) - i.currentStock));
+        return sum + Math.round(qty * (last?.lastRate || i.avgCost || 0));
+      }, 0),
+    });
+  } catch (err) {
+    console.error('[inventory] reorder failed', err);
+    res.status(500).json({ error: 'Could not build the reorder list' });
+  }
+});
+
 // ─── GET /inventory/:shopId ──────────────────────────────────────────────────
 router.get('/:shopId', authenticate, async (req, res) => {
   try {

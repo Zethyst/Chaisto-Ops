@@ -42,6 +42,7 @@ const blankDraft = () => ({
   category: 'other' as ProductCategory,
   price: '',
   costPrice: '',
+  contractorPrice: '',
   gstRate: 18,
   imageUrl: '',
 });
@@ -215,6 +216,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
       category: draft.category,
       price,
       costPrice: Number(draft.costPrice) || undefined,
+      contractorPrice: Number(draft.contractorPrice) || 0,
       gstRate: draft.gstRate,
       imageUrl: draft.imageUrl,
     }));
@@ -480,6 +482,12 @@ export default function ProductCatalogScreen({ navigation }: any) {
                 />
               </View>
               <BufferedTextInput
+                style={s.input} placeholder={t('contractorRateOptional')} keyboardType="numeric"
+                placeholderTextColor={COLORS.muted}
+                value={draft.contractorPrice}
+                onChangeText={(v) => setDraft({ ...draft, contractorPrice: v })}
+              />
+              <BufferedTextInput
                 style={s.input} placeholder={t('hsnCodeHelp')}
                 placeholderTextColor={COLORS.muted} keyboardType="numeric"
                 value={draft.hsn} onChangeText={(v) => setDraft({ ...draft, hsn: v })}
@@ -580,6 +588,16 @@ export default function ProductCatalogScreen({ navigation }: any) {
                     }}
                   />
                 </View>
+                <BufferedTextInput
+                  style={s.input} placeholder={t('contractorRateOptional')} keyboardType="numeric"
+                  placeholderTextColor={COLORS.muted}
+                  value={editing.contractorPrice ? String(editing.contractorPrice) : ''}
+                  onChangeText={(v) => {
+                    const contractorPrice = Number(v) || 0;
+                    setEditing({ ...editing, contractorPrice });
+                    dispatch(updateProduct({ key: editing.key, contractorPrice }));
+                  }}
+                />
                 <BufferedTextInput
                   style={s.input} placeholder={t('hsnCode')} placeholderTextColor={COLORS.muted}
                   keyboardType="numeric"
