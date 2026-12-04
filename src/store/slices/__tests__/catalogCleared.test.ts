@@ -108,3 +108,62 @@ describe('a catalogue the shop has emptied', () => {
     expect(s.products.length).toBe(DEFAULT_PRODUCTS.length);
   });
 });
+
+/**
+ * A shop that has curated its catalogue.
+ *
+ * The samples are a starting point, not a floor. Once a shop stores a list of
+ * its own, a key that is missing from it was removed on purpose — so merging
+ * the app's defaults back in would undo that decision, and adding a single real
+ * product would drag all twenty samples in behind it.
+ */
+describe('a curated catalogue', () => {
+  const state = () => reducer(undefined, { type: '@@INIT' });
+  const ownProduct = {
+    key: 'testBolt', sku: 'SRH-TEST-001', name: 'Test Bolt M10',
+    unit: 'piece', category: 'fasteners', price: 50, gstRate: 18,
+    active: true, sortOrder: 0, isDefault: false,
+  };
+
+  it('keeps a one-product catalogue at one product', () => {
+    const s = reducer(state(), {
+      type: fetchCatalog.fulfilled.type,
+      payload: { products: [ownProduct], catalogueCurated: true },
+    });
+    expect(s.products).toHaveLength(1);
+    expect(s.products[0].key).toBe('testBolt');
+  });
+
+  it('still tops up the samples for a shop that has not curated one', () => {
+    const s = reducer(state(), {
+      type: fetchCatalog.fulfilled.type,
+      payload: { products: [ownProduct], catalogueCurated: false },
+    });
+    expect(s.products).toHaveLength(DEFAULT_PRODUCTS.length + 1);
+  });
+
+  it('treats a server that says nothing about curation as not curated', () => {
+    // an older backend: the old behaviour is the safe one to fall back to
+    const s = reducer(state(), {
+      type: fetchCatalog.fulfilled.type,
+      payload: { products: [ownProduct] },
+    });
+    expect(s.products.length).toBeGreaterThan(1);
+  });
+
+  it('does not resurrect the samples when saving a curated catalogue', () => {
+    const s = reducer(state(), {
+      type: saveCatalog.fulfilled.type,
+      payload: { products: [ownProduct], catalogueCurated: true },
+    });
+    expect(s.products).toHaveLength(1);
+  });
+
+  it('leaves a curated catalogue empty when the shop has cleared it', () => {
+    const s = reducer(state(), {
+      type: fetchCatalog.fulfilled.type,
+      payload: { products: [], catalogueCurated: true },
+    });
+    expect(s.products).toEqual([]);
+  });
+});

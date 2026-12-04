@@ -22,12 +22,11 @@ router.get('/:shopId', authenticate, async (req, res) => {
         stateCode: '09',
         products: DEFAULT_PRODUCTS,
       };
-    } else if (config.products?.length) {
-      // A shop that has edited its catalogue has a stored list, and that list
-      // wins. Without this, a product added to the app never reaches a shop
-      // already trading. Only genuinely new keys are added — a default the
-      // admin switched off is still in the list, so a missing key always means
-      // "never seen", never "removed on purpose".
+    } else if (config.products?.length && !config.catalogueCurated) {
+      // A shop still on the samples gets products added to the app since.
+      // Only genuinely new keys are added, and only until the shop curates a
+      // catalogue of its own — after that a missing key means "removed on
+      // purpose", and putting it back would undo a deliberate decision.
       const known = new Set(config.products.map((p) => p.key));
       const additions = DEFAULT_PRODUCTS.filter((d) => !known.has(d.key));
       if (additions.length > 0) {
@@ -74,9 +73,14 @@ router.patch('/:shopId', authenticate, [
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
 
   try {
+    // Saving a catalogue is what makes it the shop's own, so the samples are
+    // never merged in again after this.
+    const update = { ...req.body };
+    if (Array.isArray(req.body.products)) update.catalogueCurated = true;
+
     const config = await ShopConfig.findOneAndUpdate(
       { shopId: req.params.shopId },
-      { ...req.body },
+      update,
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
 

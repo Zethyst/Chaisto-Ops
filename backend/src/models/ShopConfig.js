@@ -51,6 +51,15 @@ const shopConfigSchema = new mongoose.Schema({
 
   // Catalogue
   products: { type: [productSchema], default: DEFAULT_PRODUCTS },
+  /**
+   * Set the first time a shop saves a catalogue of its own.
+   *
+   * The sample products are a starting point, not a floor. Once a shop has
+   * curated its list — added its real stock, cleared what it does not sell —
+   * nothing may push the samples back into it, or a shop that deliberately
+   * removed "Cement (50kg bag)" finds it on the counter again tomorrow.
+   */
+  catalogueCurated: { type: Boolean, default: false },
 
 }, { timestamps: true });
 

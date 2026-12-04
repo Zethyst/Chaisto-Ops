@@ -172,14 +172,21 @@ export function withNewDefaults(stored: Product[]): Product[] {
  *
  * An empty list is an answer, not a missing one. A shop that clears the sample
  * catalogue to enter its own stock must not be given the samples back on the
- * next fetch, so `[]` is taken at its word and the defaults are not topped up
- * into it. Only a list that is absent altogether — an error, or a server too
- * old to send one — leaves whatever is already on screen alone.
+ * next fetch, so `[]` is taken at its word. Only a list that is absent
+ * altogether — an error, or a server too old to send one — leaves whatever is
+ * already on screen alone.
+ *
+ * `curated` says the shop has saved a catalogue of its own. Products added to
+ * the app are merged into a shop still running on the samples, and never into
+ * one that has curated its list: there, a missing key means the shopkeeper
+ * removed it, and adding one real product would otherwise drag all twenty
+ * samples back in behind it.
  */
-function adoptCatalogue(incoming: unknown, current: Product[]): Product[] {
+function adoptCatalogue(incoming: unknown, current: Product[], curated: boolean): Product[] {
   if (!Array.isArray(incoming)) return current;
   if (incoming.length === 0) return [];
-  return withNewDefaults(normalizeProducts(incoming as Product[]));
+  const products = normalizeProducts(incoming as Product[]);
+  return curated ? products : withNewDefaults(products);
 }
 
 /**
@@ -461,7 +468,7 @@ const catalogSlice = createSlice({
       })
       .addCase(fetchCatalog.fulfilled, (state, action) => {
         const cfg = action.payload as any;
-        state.products = adoptCatalogue(cfg?.products, state.products);
+        state.products = adoptCatalogue(cfg?.products, state.products, cfg?.catalogueCurated === true);
         applyInvoiceSettings(state, cfg);
         state.isLoaded = true;
       })
@@ -469,7 +476,7 @@ const catalogSlice = createSlice({
       .addCase(saveCatalog.fulfilled, (state, action) => {
         state.isSaving = false;
         const cfg = action.payload as any;
-        state.products = adoptCatalogue(cfg?.products, state.products);
+        state.products = adoptCatalogue(cfg?.products, state.products, cfg?.catalogueCurated === true);
         applyInvoiceSettings(state, cfg);
       })
       .addCase(saveCatalog.rejected, (state) => { state.isSaving = false; });
