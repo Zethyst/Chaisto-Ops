@@ -1,12 +1,29 @@
 import { User } from '../types';
-import { createApiClient } from './apiClient';
+import { createApiClient, RetryableRequestConfig } from './apiClient';
 import { storeToken, getStoredToken, clearToken } from './authToken';
 
 const api = createApiClient();
 
+/**
+ * Signing in is the first request of the day, so it is the one that meets a
+ * suspended server — and the only failure the shop ever sees, because every
+ * read already retries its way through a wake-up. It cannot double-apply
+ * anything, so it is replayed too, with a backoff wide enough to outlast the
+ * boot (2.5s + 5s + 7.5s + 10s).
+ */
+const LOGIN_RETRY: RetryableRequestConfig = {
+  retrySafe: true,
+  retryAttempts: 4,
+  retryBaseDelayMs: 2500,
+};
+
 export const authService = {
   async login(phone: string, password: string): Promise<{ user: User; token: string }> {
-    const response = await api.post('/auth/login', { phone, password });
+    const response = await api.post(
+      '/auth/login',
+      { phone, password },
+      LOGIN_RETRY,
+    );
     return response.data;
   },
 

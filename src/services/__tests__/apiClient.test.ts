@@ -108,6 +108,62 @@ describe('not retried', () => {
   });
 });
 
+describe('retrying a write that cannot double-apply', () => {
+  // Signing in is the request that meets a suspended server, and replaying it
+  // cannot file anything twice, so it opts into the retries reads already get.
+  const loginFailure = (overrides: any = {}) => ({
+    code: 'ECONNABORTED',
+    config: {
+      method: 'post',
+      url: '/auth/login',
+      retrySafe: true,
+      retryAttempts: 4,
+      retryBaseDelayMs: 2500,
+      ...overrides,
+    },
+  });
+
+  it('replays a sign-in that met a sleeping server', async () => {
+    createApiClient();
+    await expect(handle(loginFailure())).resolves.toEqual({ data: 'ok' });
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps going past the shared ceiling, up to the limit the caller set', async () => {
+    createApiClient();
+    const error: any = loginFailure({ _retryCount: API_CONFIG.RETRY_ATTEMPTS });
+    await expect(handle(error)).resolves.toEqual({ data: 'ok' });
+    expect(error.config._retryCount).toBe(4);
+  });
+
+  it('still gives up once that wider limit is spent', async () => {
+    createApiClient();
+    const error = loginFailure({ _retryCount: 4 });
+    await expect(handle(error)).rejects.toBe(error);
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  it("waits the caller's longer backoff between attempts", async () => {
+    createApiClient();
+    const scheduled = jest.spyOn(globalThis as any, 'setTimeout');
+    await handle(loginFailure({ _retryCount: 1 }));
+    expect(scheduled).toHaveBeenCalledWith(expect.any(Function), 5000);
+    scheduled.mockRestore();
+  });
+
+  it('leaves a real rejection from the server alone', async () => {
+    createApiClient();
+    // Wrong password is an answer, not a wake-up — replaying it would only
+    // lock the till out of its own account
+    const error = {
+      config: { method: 'post', retrySafe: true },
+      response: { status: 401 },
+    };
+    await expect(handle(error)).rejects.toBe(error);
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+});
+
 describe('auth header', () => {
   it('attaches the stored token to every request', async () => {
     createApiClient();

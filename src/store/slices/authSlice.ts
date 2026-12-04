@@ -15,7 +15,7 @@ function loginErrorMessage(error: unknown): string {
     if (error.code === 'ECONNABORTED') {
       return 'The server is taking too long to respond. It may be starting up — please wait a moment and try again.';
     }
-    return 'Cannot reach the server. Please check your internet connection and try again.';
+    return 'Cannot reach the server. It may still be waking up — check your connection and try again in a moment.';
   }
   const data = error.response.data as { error?: string; errors?: { msg?: string }[] };
   if (typeof data?.error === 'string') return data.error;

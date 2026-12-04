@@ -23,7 +23,18 @@ function isTransient(error: any): boolean {
   return true;
 }
 
-type RetryConfig = AxiosRequestConfig & { _retryCount?: number };
+/**
+ * A write is never replayed by default — a resent report would be filed twice.
+ * A caller whose request cannot double-apply anything (signing in) opts in with
+ * `retrySafe`, and may widen the backoff to cover a server that is still waking.
+ */
+export type RetryableRequestConfig = AxiosRequestConfig & {
+  retrySafe?: boolean;
+  retryAttempts?: number;
+  retryBaseDelayMs?: number;
+};
+
+type RetryConfig = RetryableRequestConfig & { _retryCount?: number };
 
 /**
  * An axios instance for the Shree Ram Hardware API: the stored JWT on every request, a
@@ -52,15 +63,18 @@ export function createApiClient({ timeout = API_CONFIG.TIMEOUT }: { timeout?: nu
 
   api.interceptors.response.use(undefined, async (error) => {
     const config = error?.config as RetryConfig | undefined;
-    // Only reads are retried — replaying a POST could file the same report twice
+    // Only reads are retried by default — replaying a POST could file the same
+    // report twice. A write that cannot double-apply opts in with `retrySafe`.
     const isRead = (config?.method || 'get').toLowerCase() === 'get';
-    if (!config || !isRead || !isTransient(error)) throw error;
+    const replayable = isRead || config?.retrySafe === true;
+    if (!config || !replayable || !isTransient(error)) throw error;
 
+    const maxAttempts = config.retryAttempts ?? API_CONFIG.RETRY_ATTEMPTS;
     const attempt = (config._retryCount ?? 0) + 1;
-    if (attempt > API_CONFIG.RETRY_ATTEMPTS) throw error;
+    if (attempt > maxAttempts) throw error;
     config._retryCount = attempt;
 
-    await delay(RETRY_BASE_DELAY_MS * attempt);
+    await delay((config.retryBaseDelayMs ?? RETRY_BASE_DELAY_MS) * attempt);
     return api.request(config);
   });
 
