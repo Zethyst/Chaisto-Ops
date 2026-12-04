@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  View, Text, ScrollView, StyleSheet, TouchableOpacity,
+  View, Text, ScrollView, StyleSheet, TouchableOpacity, Image,
   RefreshControl, Dimensions, ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,7 +18,6 @@ import { todayISO } from '../utils/date';
 import { haptics } from '../utils/haptics';
 import { useLanguage } from '../i18n';
 import type { TranslationKey } from '../i18n/translations';
-import BrandedLogoMark from '../components/BrandedLogoMark';
 
 const { width } = Dimensions.get('window');
 const chartWidth = width - SPACING.xl * 2 - 8;
@@ -168,7 +167,20 @@ export default function DashboardScreen({ navigation }: any) {
     >
       {/* Header */}
       <View style={styles.header}>
-        <BrandedLogoMark size={48} />
+        {/* Whoever is signed in, not the app's own logo — the logo is on the
+            icon they just tapped and on the login screen behind them, and this
+            is the one place the shop can see which account is at the till.
+            Falls back to the initial, the same as Settings does, because a
+            photo is optional and a blank circle says nothing. */}
+        {user?.profilePhoto ? (
+          <Image source={{ uri: user.profilePhoto }} style={styles.avatar} />
+        ) : (
+          <View style={[styles.avatar, styles.avatarFallback]}>
+            <Text style={styles.avatarInitial}>
+              {user?.name?.trim()?.charAt(0)?.toUpperCase() || 'U'}
+            </Text>
+          </View>
+        )}
         <View style={{ flex: 1, marginLeft: SPACING.md }}>
           <Text style={styles.greeting}>{t(greetingKeyFor(new Date().getHours()))}</Text>
           <Text style={styles.shopName}>{user?.shopName || BRAND.name}</Text>
@@ -440,6 +452,13 @@ const styles = StyleSheet.create({
   content: { padding: SPACING.lg },
 
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: SPACING.lg },
+  avatar: {
+    width: 48, height: 48, borderRadius: 24,
+    borderWidth: 2, borderColor: COLORS.primaryLight,
+    backgroundColor: COLORS.primaryBg,
+  },
+  avatarFallback: { alignItems: 'center', justifyContent: 'center' },
+  avatarInitial: { fontSize: FONT_SIZE.xl, fontWeight: '800', color: COLORS.primaryDark },
   greeting: { fontSize: FONT_SIZE.sm, color: COLORS.medium },
   shopName: { fontSize: FONT_SIZE.xl, fontWeight: '800', color: COLORS.black },
   bell: { padding: SPACING.sm },
