@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal,
@@ -57,6 +57,10 @@ export default function ProductCatalogScreen({ navigation }: any) {
   const [category, setCategory] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Product | null>(null);
+  /** Arms the delete in the editor, so one stray tap cannot remove a product. */
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // An armed delete must not carry over to whichever product is opened next.
+  useEffect(() => { setConfirmingDelete(false); }, [editing?.key]);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState(blankDraft());
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
@@ -222,16 +226,21 @@ export default function ProductCatalogScreen({ navigation }: any) {
   const confirmRemove = (product: Product) => {
     haptics.light();
     showAlert({
-      title: product.isDefault ? `Switch off ${product.name}?` : `Delete ${product.name}?`,
-      message: product.isDefault
-        ? 'It stays in the catalogue but stops appearing at the counter.'
-        : 'It is removed from the catalogue. Bills already raised keep it.',
+      title: `${t('deleteProductQ')} — ${product.name}`,
+      message: t('deleteProductNote'),
       buttons: [
-        { text: 'Keep', style: 'cancel' },
+        { text: t('keep'), style: 'cancel' },
         {
-          text: product.isDefault ? 'Switch off' : 'Delete',
+          text: t('delete'),
           style: 'destructive',
-          onPress: () => { haptics.heavy(); dispatch(removeProduct(product.key)); },
+          onPress: () => {
+            haptics.heavy();
+            dispatch(removeProduct(product.key));
+            // `products` in this closure is the list as it was before the
+            // dispatch, so the filtered list has to be handed over explicitly
+            // or the save would put the product straight back.
+            persist(products.filter((p) => p.key !== product.key));
+          },
         },
       ],
     });
@@ -405,9 +414,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                   <Text style={s.actionText}>{t('edit')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.action} onPress={() => confirmRemove(product)}>
-                  <Text style={[s.actionText, { color: COLORS.danger }]}>
-                    {product.isDefault ? 'Switch off' : 'Delete'}
-                  </Text>
+                  <Text style={[s.actionText, { color: COLORS.danger }]}>{t('delete')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -648,6 +655,32 @@ export default function ProductCatalogScreen({ navigation }: any) {
                 >
                   <Text style={s.footerPrimaryText}>{t('saveCatalogue')}</Text>
                 </TouchableOpacity>
+
+                {/* Confirmed by tapping twice rather than by an alert: this is
+                    inside the sheet's own Modal, and on iOS an alert raised
+                    from there never appears, so the confirmation would be
+                    invisible and the first tap would look like it did nothing. */}
+                <TouchableOpacity
+                  style={[s.dangerBtn, confirmingDelete && s.dangerBtnArmed]}
+                  onPress={() => {
+                    if (!confirmingDelete) {
+                      haptics.medium();
+                      setConfirmingDelete(true);
+                      return;
+                    }
+                    haptics.heavy();
+                    const key = editing.key;
+                    setConfirmingDelete(false);
+                    setEditing(null);
+                    dispatch(removeProduct(key));
+                    persist(products.filter((p) => p.key !== key));
+                  }}
+                >
+                  <Text style={s.dangerBtnText}>
+                    {confirmingDelete ? t('tapAgainToDelete') : t('delete')}
+                  </Text>
+                </TouchableOpacity>
+
                 <TouchableOpacity style={s.ghostBtn} onPress={() => { haptics.light(); setEditing(null); }}>
                   <Text style={s.ghostBtnText}>{t('done')}</Text>
                 </TouchableOpacity>
@@ -879,6 +912,13 @@ const s = StyleSheet.create({
   switchLabel: { fontSize: FONT_SIZE.md, fontWeight: '600', color: COLORS.black },
   switchHint: { fontSize: FONT_SIZE.xs, color: COLORS.muted, marginTop: 2 },
 
+  dangerBtn: {
+    borderWidth: 1.5, borderColor: COLORS.danger, borderRadius: BORDER_RADIUS.md,
+    paddingVertical: SPACING.lg, alignItems: 'center', marginTop: SPACING.md,
+  },
+  /** Armed: filled rather than outlined, so the second tap looks like a commit. */
+  dangerBtnArmed: { backgroundColor: COLORS.dangerBg },
+  dangerBtnText: { color: COLORS.danger, fontWeight: '700', fontSize: FONT_SIZE.md },
   ghostBtn: { paddingVertical: SPACING.lg, alignItems: 'center' },
   ghostBtnText: { color: COLORS.medium, fontWeight: '600', fontSize: FONT_SIZE.md },
 });

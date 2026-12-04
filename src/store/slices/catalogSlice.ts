@@ -437,10 +437,13 @@ const catalogSlice = createSlice({
       }
     },
     removeProduct: (state, action: PayloadAction<string>) => {
-      // Default products can be switched off but not deleted; custom ones go
-      const product = state.products.find((p) => p.key === action.payload);
-      if (product?.isDefault) product.active = false;
-      else state.products = state.products.filter((p) => p.key !== action.payload);
+      // Any product goes, sample or not. A default used to be switched off
+      // instead, because the defaults backfill read a missing key as "never
+      // seen" and would put it straight back — deleting one looked like it had
+      // worked until the next fetch. `catalogueCurated` ended that, so the
+      // restriction went with it. Taking a product off sale without deleting it
+      // is the switch on its card, which is a separate thing to want.
+      state.products = state.products.filter((p) => p.key !== action.payload);
     },
     setProducts: (state, action: PayloadAction<Product[]>) => {
       state.products = normalizeProducts(action.payload);

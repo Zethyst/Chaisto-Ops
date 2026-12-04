@@ -350,6 +350,11 @@ export const translations = {
     splitHint: 'Enter what the customer paid in each way — the rest goes on udhaar if you tick it.',
 
     // ── Udhaar ─────────────────────────────────────────────────────────
+    deleteProductQ: 'Delete this product?',
+    deleteProductNote: 'It goes from the catalogue. Bills already raised keep it, and its stock entry is untouched.',
+    tapAgainToDelete: 'Tap again to delete',
+    keep: 'Keep',
+
     udhaar: 'Udhaar',
     udhaarDue: 'Udhaar Due',
     outstanding: 'Outstanding',
@@ -712,6 +717,11 @@ export const translations = {
     splitHint: 'ग्राहक ने हर तरीके से जितना दिया वह भरें — टिक करने पर बाकी उधार हो जाएगा।',
 
     // ── उधार ──────────────────────────────────────────────────────
+    deleteProductQ: 'यह सामान हटाना है?',
+    deleteProductNote: 'यह सूची से हट जाएगा। पहले बने बिल वैसे ही रहेंगे, स्टॉक पर भी असर नहीं।',
+    tapAgainToDelete: 'हटाने के लिए दोबारा दबाएँ',
+    keep: 'रहने दें',
+
     udhaar: 'उधार',
     udhaarDue: 'उधार बाकी',
     outstanding: 'बकाया',
