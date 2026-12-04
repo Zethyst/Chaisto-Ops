@@ -78,7 +78,12 @@ export const authService = {
     await api.patch(`/shops/${id}`, data);
   },
 
-  async getShops(): Promise<{ id: string; name: string; address?: string }[]> {
+  async getShops(): Promise<{
+    id: string; name: string; address?: string;
+    latitude?: number; longitude?: number;
+    /** Reported since the shop list started selecting them. */
+    phone?: string; gstin?: string;
+  }[]> {
     const response = await api.get('/shops');
     return response.data;
   },

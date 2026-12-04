@@ -4,17 +4,38 @@ const { authenticate } = require('../middleware/auth');
 
 const router = express.Router();
 
+/**
+ * A shop as every endpoint here reports it.
+ *
+ * It was written out by hand in three places and the three disagreed: the list
+ * left out `phone` and `gstin` (and did not even select them from the
+ * database), and so did the replies to creating and updating a shop. The fields
+ * saved correctly the whole time — the API simply never said so, so the edit
+ * screen reread blank and the save looked like it had failed.
+ *
+ * One shape, one place. The fields a client needs cannot go missing from one
+ * endpoint and not another.
+ */
+function shopResponse(shop) {
+  return {
+    id: shop._id,
+    name: shop.name,
+    address: shop.location?.address,
+    latitude: shop.location?.latitude,
+    longitude: shop.location?.longitude,
+    phone: shop.phone || '',
+    gstin: shop.gstin || '',
+  };
+}
+
+/** What `find()` has to ask for, so `shopResponse` has it to report. */
+const SHOP_FIELDS = 'name location phone gstin';
+
 // GET /v1/shops — list active shops
 router.get('/', authenticate, async (req, res) => {
   try {
-    const shops = await Shop.find({ isActive: true }).select('name location');
-    res.json(shops.map((s) => ({
-      id: s._id,
-      name: s.name,
-      address: s.location?.address,
-      latitude: s.location?.latitude,
-      longitude: s.location?.longitude,
-    })));
+    const shops = await Shop.find({ isActive: true }).select(SHOP_FIELDS);
+    res.json(shops.map(shopResponse));
   } catch (err) {
     console.error('[shops] GET / failed', err.message);
     res.status(500).json({ error: 'Could not fetch shops' });
@@ -34,7 +55,7 @@ router.post('/', authenticate, async (req, res) => {
       phone,
       gstin,
     });
-    res.status(201).json({ id: shop._id, name: shop.name, latitude, longitude, address });
+    res.status(201).json(shopResponse(shop));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -58,10 +79,13 @@ router.patch('/:id', authenticate, async (req, res) => {
     }
     const shop = await Shop.findByIdAndUpdate(req.params.id, { $set: updates }, { new: true });
     if (!shop) return res.status(404).json({ error: 'Shop not found' });
-    res.json({ id: shop._id, name: shop.name, latitude: shop.location?.latitude, longitude: shop.location?.longitude, address: shop.location?.address });
+    res.json(shopResponse(shop));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 module.exports = router;
+// exported for its own test: the bug was a field missing from this shape
+module.exports.shopResponse = shopResponse;
+module.exports.SHOP_FIELDS = SHOP_FIELDS;
