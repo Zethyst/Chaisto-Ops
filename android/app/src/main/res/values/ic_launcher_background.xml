@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The soft grey field the hammer stands on in scripts/generate_icons.py.
-         Sits between that icon's gradient stops so the adaptive foreground
-         blends into it instead of landing on a contrasting plate. -->
-    <color name="ic_launcher_background">#DCE2E7</color>
+    <!-- The badge's own border, sampled by
+         scripts/build_icons_from_art.py. The adaptive foreground sits on
+         this, so a launcher masking to a circle cuts brown, not grey. -->
+    <color name="ic_launcher_background">#714A1F</color>
 </resources>

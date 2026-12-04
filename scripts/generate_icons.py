@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SUPERSEDED by scripts/build_icons_from_art.py, which cuts the icon set from
+# the brass SRH artwork in assets/brand/. Running this would draw the old
+# code-generated hammer over it. Kept because it is the only record of how
+# that mark was constructed.
 """
 Generates every app-icon asset for Shri Ram Hardware from code — no binary
 design source to keep in sync.
