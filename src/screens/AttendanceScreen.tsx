@@ -132,7 +132,7 @@ export default function AttendanceScreen({ navigation }: any) {
     <View style={styles.container}>
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={COLORS.primaryLight} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { haptics.light(); setRefreshing(true); load(); }} tintColor={COLORS.primaryLight} />}
       >
         <View style={styles.header}>
           <Text style={styles.headerTitle}>{t('screenAttendance')}</Text>

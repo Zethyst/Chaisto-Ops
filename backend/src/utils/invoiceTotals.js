@@ -58,6 +58,48 @@ function computeLine(line, pricesIncludeTax) {
 }
 
 /**
+ * What a bill-level discount is worth in rupees.
+ *
+ * `{ type: 'percent' | 'amount', value }`. A percentage is taken off what the
+ * lines come to after their own discounts; a flat amount is never allowed to
+ * exceed that, because a bill cannot go negative.
+ */
+function billDiscountAmount(items, billDiscount) {
+  if (!billDiscount) return 0;
+  const net = round2(items.reduce((s, i) => s + i.gross - i.discount, 0));
+  const value = Math.max(0, num(billDiscount.value));
+  if (value <= 0 || net <= 0) return 0;
+  if (billDiscount.type === 'percent') {
+    return round2((net * Math.min(100, value)) / 100);
+  }
+  return round2(Math.min(value, net));
+}
+
+/**
+ * Spreads a bill-level discount back over the lines.
+ *
+ * It cannot simply come off the grand total: GST is worked out line by line,
+ * so money taken off the bill has to be taken off the lines, or tax would be
+ * charged on a sum nobody paid. Each line gives up a share in proportion to
+ * what it is worth after its own discount, and that share is folded into the
+ * line's own percentage — which is why an invoice line needs no extra field
+ * to carry it.
+ */
+function spreadBillDiscount(items, billCut, pricesIncludeTax) {
+  const net = round2(items.reduce((s, i) => s + i.gross - i.discount, 0));
+  if (billCut <= 0 || net <= 0) return items;
+  const share = Math.min(1, billCut / net);
+
+  return items.map((line) => {
+    if (line.gross <= 0) return line;
+    const lineNet = round2(line.gross - line.discount);
+    const extra = round2(lineNet * share);
+    const discountPct = Math.min(100, ((line.discount + extra) / line.gross) * 100);
+    return computeLine({ ...line, discountPct }, pricesIncludeTax);
+  });
+}
+
+/**
  * Totals a whole invoice.
  *
  * `interState` decides how the one pot of GST is split: a sale inside the
@@ -70,9 +112,11 @@ function computeLine(line, pricesIncludeTax) {
  * the invoice still adds up.
  */
 function computeInvoiceTotals(rawItems = [], options = {}) {
-  const { pricesIncludeTax = true, interState = false } = options;
+  const { pricesIncludeTax = true, interState = false, billDiscount = null } = options;
 
-  const items = rawItems.map((line) => computeLine(line, pricesIncludeTax));
+  const lines = rawItems.map((line) => computeLine(line, pricesIncludeTax));
+  const billCut = billDiscountAmount(lines, billDiscount);
+  const items = spreadBillDiscount(lines, billCut, pricesIncludeTax);
 
   const subtotal = round2(items.reduce((s, i) => s + i.gross, 0));
   const discountTotal = round2(items.reduce((s, i) => s + i.discount, 0));
@@ -91,6 +135,7 @@ function computeInvoiceTotals(rawItems = [], options = {}) {
   return {
     items,
     subtotal,
+    billDiscountTotal: billCut,
     discountTotal,
     taxableTotal,
     gstTotal,
@@ -115,26 +160,44 @@ function isInterState(customerGstin, shopStateCode) {
   return gstin.slice(0, 2) !== shop.slice(0, 2);
 }
 
-/** What has actually been collected, as against what was put on udhaar. */
+/**
+ * What was actually collected over the counter.
+ *
+ * The shop does not sell on credit: a bill is settled in full before it is
+ * saved, so anything short of the total is a mistake to report back, never a
+ * debt to record. `shortfall` is what the caller refuses the sale over.
+ *
+ * Paying over the total is ordinary — a customer hands over a 500 note for a
+ * 420 bill — and the difference is change, not takings. It is trimmed off the
+ * recorded split, cash first, so what is stored is what the till kept and the
+ * day's cash figure stays exact.
+ */
 function settlePayment(payment = {}, grandTotal = 0) {
-  const cash = Math.max(0, round2(num(payment.cash)));
-  const upi = Math.max(0, round2(num(payment.upi)));
-  const card = Math.max(0, round2(num(payment.card)));
-  const amountPaid = round2(cash + upi + card);
-  // Whatever is still owed is credit, whether or not the staff member typed it
-  // into the credit box — the two must agree or the ledger drifts.
-  const balanceDue = Math.max(0, round2(grandTotal - amountPaid));
+  const tendered = {
+    cash: Math.max(0, round2(num(payment.cash))),
+    upi: Math.max(0, round2(num(payment.upi))),
+    card: Math.max(0, round2(num(payment.card))),
+  };
+  const total = round2(tendered.cash + tendered.upi + tendered.card);
+  const shortfall = Math.max(0, round2(grandTotal - total));
 
-  let status;
-  if (balanceDue <= 0) status = 'paid';
-  else if (amountPaid > 0) status = 'partial';
-  else status = 'credit';
+  // Change comes out of the drawer, so it comes off cash before anything else.
+  let over = Math.max(0, round2(total - grandTotal));
+  const kept = { ...tendered };
+  for (const mode of ['cash', 'card', 'upi']) {
+    if (over <= 0) break;
+    const trim = Math.min(kept[mode], over);
+    kept[mode] = round2(kept[mode] - trim);
+    over = round2(over - trim);
+  }
+
+  const amountPaid = round2(kept.cash + kept.upi + kept.card);
 
   return {
-    payment: { cash, upi, card, credit: balanceDue },
+    payment: kept,
     amountPaid,
-    balanceDue,
-    status,
+    shortfall,
+    status: 'paid',
   };
 }
 
@@ -159,6 +222,7 @@ module.exports = {
   round2,
   computeLine,
   computeInvoiceTotals,
+  billDiscountAmount,
   isInterState,
   settlePayment,
   financialYear,

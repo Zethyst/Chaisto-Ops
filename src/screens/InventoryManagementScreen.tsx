@@ -75,7 +75,7 @@ export default function InventoryManagementScreen() {
     }
   }, []);
 
-  const onRefresh = () => { setRefreshing(true); loadItems(selectedShopId); };
+  const onRefresh = () => { haptics.light(); setRefreshing(true); loadItems(selectedShopId); };
 
   /** Clears the sheet — used by Cancel, the backdrop and the Android back button. */
   const closeSupply = () => {

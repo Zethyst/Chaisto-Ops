@@ -112,6 +112,11 @@ export interface Product {
   sortOrder: number;
   isDefault?: boolean;
   notes?: string;
+  /**
+   * Hosted photo of the product, so staff recognise it on the shelf rather
+   * than parsing a name like "MS Hex Bolt M10x50". Empty until one is taken.
+   */
+  imageUrl?: string;
   /** When present, the product sells per variant and `price` is the base rate. */
   variants?: ProductVariant[];
   /**
@@ -135,7 +140,13 @@ export interface InventoryItem {
 
 // ----------------------------------------------------------------- invoices
 
-export type PaymentMode = 'cash' | 'upi' | 'card' | 'credit' | 'split';
+export type PaymentMode = 'cash' | 'upi' | 'card' | 'split';
+
+/** A discount taken off the whole bill rather than one line. */
+export interface BillDiscount {
+  type: 'amount' | 'percent';
+  value: number;
+}
 
 export interface InvoiceCustomer {
   name: string;
@@ -166,7 +177,6 @@ export interface InvoicePaymentSplit {
   cash: number;
   upi: number;
   card: number;
-  credit: number;
 }
 
 export interface Invoice {
@@ -187,6 +197,9 @@ export interface Invoice {
   interState: boolean;
 
   subtotal: number;
+  /** A discount on the whole bill, as entered. Already spread across the lines. */
+  billDiscount?: BillDiscount;
+  billDiscountTotal?: number;
   discountTotal: number;
   taxableTotal: number;
   cgst: number;
@@ -198,9 +211,13 @@ export interface Invoice {
   paymentMode: PaymentMode;
   payment: InvoicePaymentSplit;
   amountPaid: number;
-  balanceDue: number;
 
-  status: 'paid' | 'partial' | 'credit' | 'cancelled';
+  /**
+   * The shop sells for payment on the spot, so a saved bill is `paid`.
+   * `partial` and `credit` are the old udhaar statuses: nothing writes them
+   * any more, but bills raised before that still read back carrying one.
+   */
+  status: 'paid' | 'cancelled' | 'partial' | 'credit';
   notes?: string;
 
   /** Opens the printable copy without a login, so it can be sent to the customer. */
@@ -235,8 +252,6 @@ export interface AnalyticsSummary {
     totalCash: number;
     totalUPI: number;
     totalCard: number;
-    creditGiven: number;
-    creditOutstanding: number;
     avgInvoiceValue: number;
     /** Days that actually saw a bill — the divisor for a daily average. */
     tradingDays: number;

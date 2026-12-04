@@ -77,8 +77,7 @@ router.post('/daily-tip', authenticate, async (req, res) => {
           discount: { $sum: '$discountTotal' },
           cash: { $sum: '$payment.cash' },
           upi: { $sum: '$payment.upi' },
-          credit: { $sum: '$payment.credit' },
-          outstanding: { $sum: '$balanceDue' },
+          card: { $sum: '$payment.card' },
         },
       },
     ]);
@@ -101,8 +100,7 @@ router.post('/daily-tip', authenticate, async (req, res) => {
 - Bills raised: ${totals.count}
 - Billed: ₹${Math.round(totals.billed)} (average ₹${Math.round(totals.billed / Math.max(totals.count, 1))} a bill)
 - Discounts given: ₹${Math.round(totals.discount)}
-- Paid: ₹${Math.round(totals.cash)} cash, ₹${Math.round(totals.upi)} UPI (${upiPct}%)
-- Went out on udhaar: ₹${Math.round(totals.credit)}, with ₹${Math.round(totals.outstanding)} still outstanding
+- Paid: ₹${Math.round(totals.cash)} cash, ₹${Math.round(totals.upi)} UPI (${upiPct}%), ₹${Math.round(totals.card)} card
 - Biggest earners: ${movers.map((m) => `${m.name} ₹${Math.round(m.revenue)}`).join(', ') || 'none'}
 
 Write ONE specific, actionable tip for the shop owner in 1-2 sentences. Use the actual numbers.`;

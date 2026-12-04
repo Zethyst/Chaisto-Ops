@@ -20,7 +20,7 @@ describe('translations', () => {
   test('no Hindi value is left as the English string', () => {
     // Statutory and bill-face terms are deliberately identical: they are what
     // the printed GST invoice says and what a supplier says out loud.
-    const sameOnPurpose = new Set(['upi', 'udhaar']);
+    const sameOnPurpose = new Set(['upi']);
     const untranslated = en.filter((k) => {
       const e = translations.en[k] as string;
       const h = translations.hi[k] as string;

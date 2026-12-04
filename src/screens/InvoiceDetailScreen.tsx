@@ -11,6 +11,7 @@ import { invoiceService } from '../services/invoiceService';
 import { Invoice } from '../types';
 import { inr } from '../utils/invoiceTotals';
 import { showAlert } from '../components/AppAlert';
+import { haptics } from '../utils/haptics';
 import BufferedTextInput from '../components/BufferedTextInput';
 import { apiErrorMessage } from '../utils/apiError';
 
@@ -40,9 +41,6 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [settleOpen, setSettleOpen] = useState(false);
-  const [settleAmount, setSettleAmount] = useState('');
-  const [settleMode, setSettleMode] = useState<'cash' | 'upi' | 'card'>('cash');
 
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
@@ -62,8 +60,10 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
 
   const handlePrint = async () => {
     if (!invoice) return;
+    haptics.light();
     const opened = await invoiceService.print(invoice);
     if (!opened) {
+      haptics.error();
       showAlert({
         title: 'Could not open the bill',
         message: 'No browser on this phone could open the print page. Try sharing it instead.',
@@ -71,39 +71,23 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
     }
   };
 
-  const handleSettle = async () => {
-    if (!invoice) return;
-    const amount = Number(settleAmount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      showAlert({ title: 'Enter an amount', message: 'How much did the customer pay?' });
-      return;
-    }
-    setBusy(true);
-    try {
-      setInvoice(await invoiceService.settle(invoiceId, amount, settleMode));
-      setSettleOpen(false);
-      setSettleAmount('');
-    } catch (err) {
-      showAlert({
-        title: 'Could not record the payment',
-        message: apiErrorMessage(err, 'Nothing was recorded. Try again.'),
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const handleCancel = async () => {
     if (cancelReason.trim().length < 3) {
+      haptics.error();
       showAlert({ title: 'Say why', message: 'A cancelled bill needs a reason on the record.' });
       return;
     }
     setBusy(true);
     try {
       setInvoice(await invoiceService.cancel(invoiceId, cancelReason.trim()));
+      // Cancelling burns an invoice number for good, so it lands heavier than
+      // an ordinary save does.
+      haptics.heavy();
       setCancelOpen(false);
       setCancelReason('');
     } catch (err) {
+      haptics.error();
       showAlert({
         title: 'Could not cancel the bill',
         message: apiErrorMessage(err, 'The bill is unchanged.'),
@@ -125,7 +109,7 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
     return (
       <View style={[s.screen, s.centre, { paddingTop: insets.top }]}>
         <Text style={s.empty}>{error || 'Bill not found'}</Text>
-        <TouchableOpacity style={s.ghostBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={s.ghostBtn} onPress={() => { haptics.light(); navigation.goBack(); }}>
           <Text style={s.ghostBtnText}>{t('goBack')}</Text>
         </TouchableOpacity>
       </View>
@@ -137,7 +121,7 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
       <View style={s.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={s.back}>
+        <TouchableOpacity onPress={() => { haptics.light(); navigation.goBack(); }} style={s.back}>
           <Text style={s.backText}>‹</Text>
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
@@ -209,23 +193,20 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
           )}
           <View style={s.grandDivider} />
           <Row label={t('totalPay')} value={`₹${inr(invoice.grandTotal)}`} strong />
-          {invoice.balanceDue > 0 && (
-            <Row label={t('balanceDue')} value={`₹${inr(invoice.balanceDue)}`} danger />
-          )}
         </View>
 
         <View style={s.card}>
           <Text style={s.cardHeading}>{t('payment')}</Text>
-          {(['cash', 'upi', 'card', 'credit'] as const)
+          {(['cash', 'upi', 'card'] as const)
             .filter((mode) => (invoice.payment?.[mode] || 0) > 0)
             .map((mode) => (
               <Row
                 key={mode}
-                label={mode === 'credit' ? 'On udhaar' : mode.toUpperCase()}
+                label={mode.toUpperCase()}
                 value={`₹${inr(invoice.payment[mode], 2)}`}
               />
             ))}
-          {invoice.amountPaid === 0 && invoice.balanceDue === 0 && (
+          {invoice.amountPaid === 0 && (
             <Text style={s.customerMeta}>{t('nothingRecorded')}</Text>
           )}
         </View>
@@ -242,60 +223,17 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
         </TouchableOpacity>
         <TouchableOpacity
           style={s.secondaryBtn}
-          onPress={() => invoiceService.share(invoice, user?.shopName)}
+          onPress={() => { haptics.light(); invoiceService.share(invoice, user?.shopName); }}
         >
           <Text style={s.secondaryBtnText}>{t('sendToCustomer')}</Text>
         </TouchableOpacity>
 
-        {invoice.balanceDue > 0 && !cancelled && (
-          <TouchableOpacity style={s.secondaryBtn} onPress={() => setSettleOpen(true)}>
-            <Text style={s.secondaryBtnText}>{t('recordAPayment')}</Text>
-          </TouchableOpacity>
-        )}
-
         {!cancelled && (
-          <TouchableOpacity style={s.dangerBtn} onPress={() => setCancelOpen(true)}>
+          <TouchableOpacity style={s.dangerBtn} onPress={() => { haptics.medium(); setCancelOpen(true); }}>
             <Text style={s.dangerBtnText}>{t('cancelThisBill')}</Text>
           </TouchableOpacity>
         )}
       </ScrollView>
-
-      {/* ── Record a payment against udhaar ───────────────────────────────── */}
-      <Modal visible={settleOpen} transparent animationType="slide" onRequestClose={() => setSettleOpen(false)}>
-        <View style={s.backdrop}>
-          <View style={[s.sheet, { paddingBottom: insets.bottom + SPACING.lg }]}>
-            <Text style={s.sheetTitle}>{t('recordAPayment')}</Text>
-            <Text style={s.sheetText}>₹{inr(invoice.balanceDue)} is outstanding on this bill.</Text>
-            <BufferedTextInput
-              style={s.input}
-              placeholder={t('amountReceived')}
-              placeholderTextColor={COLORS.muted}
-              keyboardType="numeric"
-              value={settleAmount}
-              onChangeText={setSettleAmount}
-            />
-            <View style={s.modeRow}>
-              {(['cash', 'upi', 'card'] as const).map((mode) => (
-                <TouchableOpacity
-                  key={mode}
-                  style={[s.modeChip, settleMode === mode && s.modeChipActive]}
-                  onPress={() => setSettleMode(mode)}
-                >
-                  <Text style={[s.modeText, settleMode === mode && s.modeTextActive]}>
-                    {mode.toUpperCase()}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            <TouchableOpacity style={[s.primaryBtn, busy && s.btnDisabled]} onPress={handleSettle} disabled={busy}>
-              {busy ? <ActivityIndicator color={COLORS.white} /> : <Text style={s.primaryBtnText}>{t('record')}</Text>}
-            </TouchableOpacity>
-            <TouchableOpacity style={s.ghostBtn} onPress={() => setSettleOpen(false)}>
-              <Text style={s.ghostBtnText}>{t('cancel')}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
 
       {/* ── Cancel the bill ───────────────────────────────────────────────── */}
       <Modal visible={cancelOpen} transparent animationType="slide" onRequestClose={() => setCancelOpen(false)}>
@@ -317,7 +255,7 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
             <TouchableOpacity style={[s.dangerBtn, busy && s.btnDisabled]} onPress={handleCancel} disabled={busy}>
               {busy ? <ActivityIndicator color={COLORS.danger} /> : <Text style={s.dangerBtnText}>{t('cancelTheBill')}</Text>}
             </TouchableOpacity>
-            <TouchableOpacity style={s.ghostBtn} onPress={() => setCancelOpen(false)}>
+            <TouchableOpacity style={s.ghostBtn} onPress={() => { haptics.light(); setCancelOpen(false); }}>
               <Text style={s.ghostBtnText}>{t('keepIt')}</Text>
             </TouchableOpacity>
           </View>

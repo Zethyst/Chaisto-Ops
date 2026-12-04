@@ -155,7 +155,7 @@ export default function DashboardScreen({ navigation }: any) {
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={() => { setRefreshing(true); loadData(); loadUnreadCount(); }}
+          onRefresh={() => { haptics.light(); setRefreshing(true); loadData(); loadUnreadCount(); }}
           tintColor={COLORS.primaryLight}
         />
       }
@@ -184,7 +184,7 @@ export default function DashboardScreen({ navigation }: any) {
       <TouchableOpacity
         style={styles.todayCard}
         activeOpacity={0.85}
-        onPress={() => navigation.navigate('CounterSale')}
+        onPress={() => { haptics.medium(); navigation.navigate('CounterSale'); }}
       >
         <Text style={styles.todayLabel}>{t('todayCaps')}</Text>
         <Text style={styles.todayAmount}>₹{inr(today?.invoicedTotal ?? 0)}</Text>
@@ -194,7 +194,10 @@ export default function DashboardScreen({ navigation }: any) {
       </TouchableOpacity>
 
       {loadFailed && (
-        <TouchableOpacity style={styles.loadError} onPress={() => { setIsLoading(true); loadData(); }}>
+        <TouchableOpacity
+          style={styles.loadError}
+          onPress={() => { haptics.light(); setIsLoading(true); loadData(); }}
+        >
           <Text style={styles.loadErrorText}>
             ⚠️  Could not reach the server{analytics ? ' — showing the last figures' : ''}.
           </Text>
@@ -238,10 +241,10 @@ export default function DashboardScreen({ navigation }: any) {
               color={COLORS.success}
             />
             <KpiCard
-              label={t('udhaarDue')}
-              value={`₹${inr(summary?.creditOutstanding ?? 0)}`}
-              sub="still to collect"
-              icon="📒"
+              label={t('discountsGiven')}
+              value={`₹${inr(summary?.discountTotal ?? 0)}`}
+              sub={t('offTheBills')}
+              icon="🏷️"
               color={COLORS.warning}
             />
             <KpiCard
@@ -283,7 +286,10 @@ export default function DashboardScreen({ navigation }: any) {
                     {inventoryAlert.lowStockCount > 0 && (
                       <TouchableOpacity
                         style={styles.aiInventoryBadge}
-                        onPress={() => navigation.navigate('InventoryManagement')}
+                        onPress={() => {
+                          haptics.light();
+                          navigation.navigate('InventoryManagement');
+                        }}
                       >
                         <Text style={styles.aiInventoryBadgeText}>
                           {inventoryAlert.lowStockCount} line
@@ -318,7 +324,7 @@ export default function DashboardScreen({ navigation }: any) {
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>{t('todaysBills')}</Text>
-              <TouchableOpacity onPress={() => navigation.navigate('InvoiceList')}>
+              <TouchableOpacity onPress={() => { haptics.light(); navigation.navigate('InvoiceList'); }}>
                 <Text style={styles.sectionLink}>{t('seeAll')}</Text>
               </TouchableOpacity>
             </View>
@@ -330,7 +336,10 @@ export default function DashboardScreen({ navigation }: any) {
                   <TouchableOpacity
                     key={invoice.id || invoice._id}
                     style={styles.billRow}
-                    onPress={() => navigation.navigate('InvoiceDetail', { invoiceId: invoice.id || invoice._id })}
+                    onPress={() => {
+                      haptics.light();
+                      navigation.navigate('InvoiceDetail', { invoiceId: invoice.id || invoice._id });
+                    }}
                   >
                     <View style={{ flex: 1 }}>
                       <Text style={styles.billNo}>{invoice.invoiceNo}</Text>
@@ -340,9 +349,6 @@ export default function DashboardScreen({ navigation }: any) {
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
                       <Text style={styles.billAmount}>₹{inr(invoice.grandTotal)}</Text>
-                      {invoice.balanceDue > 0 && (
-                        <Text style={styles.billDue}>₹{inr(invoice.balanceDue)} due</Text>
-                      )}
                     </View>
                   </TouchableOpacity>
                 ))}
@@ -505,7 +511,6 @@ const styles = StyleSheet.create({
   billNo: { fontSize: FONT_SIZE.xs, color: COLORS.muted },
   billCustomer: { fontSize: FONT_SIZE.md, color: COLORS.black, fontWeight: '600' },
   billAmount: { fontSize: FONT_SIZE.md, fontWeight: '800', color: COLORS.black },
-  billDue: { fontSize: FONT_SIZE.xs, color: COLORS.warning, fontWeight: '700' },
   rank: { fontSize: FONT_SIZE.md, fontWeight: '800', color: COLORS.muted, width: 28 },
 
   actionGrid: {

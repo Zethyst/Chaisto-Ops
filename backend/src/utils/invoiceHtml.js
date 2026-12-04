@@ -93,6 +93,8 @@ function taxBreakdown(invoice) {
   return [...bySlab.values()].sort((a, b) => a.rate - b.rate);
 }
 
+// `partial` and `credit` were the udhaar statuses. The shop no longer sells on
+// credit, but bills raised before that still carry them, so they keep a label.
 const STATUS_LABEL = {
   paid: 'PAID',
   partial: 'PART PAID',
@@ -150,7 +152,6 @@ function paymentRows(invoice) {
     ['Cash', p.cash],
     ['UPI', p.upi],
     ['Card', p.card],
-    ['Credit (Udhaar)', p.credit],
   ].filter(([, amount]) => Number(amount) > 0);
   if (!rows.length) return '<div class="pay-line"><span>—</span></div>';
   return rows.map(([label, amount]) =>
@@ -402,14 +403,13 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
       <div class="foot-right">
         <div class="total-line"><span>Subtotal</span><b>₹${inr(invoice.subtotal)}</b></div>
         ${Number(invoice.discountTotal) > 0
-          ? `<div class="total-line"><span>Discount</span><b>−₹${inr(invoice.discountTotal)}</b></div>` : ''}
+          ? `<div class="total-line"><span>Discount${Number(invoice.billDiscountTotal) > 0
+              ? ` (incl. ₹${inr(invoice.billDiscountTotal)} on the bill)` : ''}</span><b>−₹${inr(invoice.discountTotal)}</b></div>` : ''}
         <div class="total-line"><span>Taxable value</span><b>₹${inr(invoice.taxableTotal)}</b></div>
         ${taxLines}
         ${Number(invoice.roundOff) !== 0
           ? `<div class="total-line"><span>Round off</span><b>${Number(invoice.roundOff) > 0 ? '+' : '−'}₹${inr(Math.abs(invoice.roundOff))}</b></div>` : ''}
         <div class="total-line grand"><span>Total</span><span>₹${inr(invoice.grandTotal)}</span></div>
-        ${Number(invoice.balanceDue) > 0
-          ? `<div class="total-line due"><span>Balance due</span><b>₹${inr(invoice.balanceDue)}</b></div>` : ''}
       </div>
     </div>
 

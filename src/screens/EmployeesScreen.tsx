@@ -123,6 +123,7 @@ export default function EmployeesScreen({ navigation }: any) {
   };
 
   const confirmSetActive = (employee: Employee, isActive: boolean) => {
+    haptics.light();
     showAlert({
       title: isActive ? `Bring ${employee.name} back?` : `${employee.name} has left?`,
       message: isActive
@@ -134,10 +135,12 @@ export default function EmployeesScreen({ navigation }: any) {
           text: isActive ? 'Bring back' : 'Mark as left',
           style: isActive ? 'default' : 'destructive',
           onPress: async () => {
+            haptics.heavy();
             try {
               await employeeService.setActive(employee.id || employee._id || '', isActive);
               load();
             } catch (err) {
+              haptics.error();
               showAlert({
                 title: 'Could not update',
                 message: apiErrorMessage(err, 'The register is unchanged.'),
@@ -160,7 +163,7 @@ export default function EmployeesScreen({ navigation }: any) {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => { setRefreshing(true); load(); }}
+            onRefresh={() => { haptics.light(); setRefreshing(true); load(); }}
             tintColor={COLORS.primaryLight}
           />
         }
@@ -181,7 +184,7 @@ export default function EmployeesScreen({ navigation }: any) {
           <Text style={s.toggleLabel}>{t('showFormerStaff')}</Text>
           <Switch
             value={showInactive}
-            onValueChange={(v) => { setLoading(true); setShowInactive(v); }}
+            onValueChange={(v) => { haptics.selection(); setLoading(true); setShowInactive(v); }}
             trackColor={{ true: COLORS.primaryLight, false: COLORS.border }}
             thumbColor={showInactive ? COLORS.primary : COLORS.muted}
           />
@@ -219,7 +222,7 @@ export default function EmployeesScreen({ navigation }: any) {
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={s.action}
-                  onPress={() => navigation.navigate('Attendance')}
+                  onPress={() => { haptics.light(); navigation.navigate('Attendance'); }}
                 >
                   <Text style={s.actionText}>{t('screenAttendance')}</Text>
                 </TouchableOpacity>
@@ -300,7 +303,7 @@ export default function EmployeesScreen({ navigation }: any) {
                   ? <ActivityIndicator color={COLORS.white} />
                   : <Text style={s.primaryBtnText}>{editing ? 'Save changes' : 'Add to register'}</Text>}
               </TouchableOpacity>
-              <TouchableOpacity style={s.ghostBtn} onPress={() => setFormOpen(false)}>
+              <TouchableOpacity style={s.ghostBtn} onPress={() => { haptics.light(); setFormOpen(false); }}>
                 <Text style={s.ghostBtnText}>{t('cancel')}</Text>
               </TouchableOpacity>
             </ScrollView>

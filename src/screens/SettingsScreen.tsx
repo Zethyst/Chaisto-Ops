@@ -14,7 +14,7 @@ import { authService } from '../services/authService';
 import { BRAND, COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, SHADOWS, CLOUDINARY_CONFIG } from '../constants';
 import { haptics } from '../utils/haptics';
 import { useLanguage } from '../i18n';
-import axios from 'axios';
+import { uploadToCloudinary, uploadErrorMessage } from '../services/imageUpload';
 
 export default function SettingsScreen({ navigation }: any) {
   const { user } = useSelector((s: RootState) => s.auth);
@@ -45,18 +45,6 @@ export default function SettingsScreen({ navigation }: any) {
     setShowEditProfile(true);
   };
 
-  const uploadToCloudinary = async (uri: string): Promise<string> => {
-    const formData = new FormData();
-    formData.append('file', { uri, type: 'image/jpeg', name: 'profile.jpg' } as any);
-    formData.append('upload_preset', CLOUDINARY_CONFIG.UPLOAD_PRESET);
-    formData.append('folder', `${CLOUDINARY_CONFIG.FOLDER}/profiles`);
-    const res = await axios.post(
-      `https://api.cloudinary.com/v1_1/${CLOUDINARY_CONFIG.CLOUD_NAME}/image/upload`,
-      formData,
-      { headers: { 'Content-Type': 'multipart/form-data' } }
-    );
-    return res.data.secure_url;
-  };
 
   const handlePickPhoto = () => {
     haptics.selection();
@@ -86,12 +74,15 @@ export default function SettingsScreen({ navigation }: any) {
     setProfileError(null);
     setPhotoUploading(true);
     try {
-      const url = await uploadToCloudinary(uri);
+      const url = await uploadToCloudinary(uri, {
+        folder: `${CLOUDINARY_CONFIG.FOLDER}/profiles`,
+        fileName: 'profile.jpg',
+      });
       setPendingPhotoUri(url);
       haptics.success();
     } catch (err: any) {
       haptics.error();
-      const detail = err?.response?.data?.error?.message || err?.message || 'Unknown error';
+      const detail = uploadErrorMessage(err);
       console.error('[Cloudinary upload error]', detail, err?.response?.data);
       setProfileError(`Upload failed: ${detail}`);
     } finally {

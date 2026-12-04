@@ -46,7 +46,7 @@ export default function AnalyticsScreen() {
   };
 
   useEffect(() => { setIsLoading(true); load(); }, [period]);
-  const onRefresh = () => { setRefreshing(true); load(); };
+  const onRefresh = () => { haptics.light(); setRefreshing(true); load(); };
 
   const buildChartData = () => {
     if (!data?.daily?.length) {
@@ -125,9 +125,9 @@ export default function AnalyticsScreen() {
           color={COLORS.info}
         />
         <KpiCard
-          label={t('udhaarDue')} icon="📒"
-          value={`₹${Math.round(data?.summary.creditOutstanding ?? 0).toLocaleString('en-IN')}`}
-          sub="still to collect"
+          label={t('discountsGiven')} icon="🏷️"
+          value={`₹${Math.round(data?.summary.discountTotal ?? 0).toLocaleString('en-IN')}`}
+          sub={t('offTheBills')}
           color={COLORS.warning}
         />
         <KpiCard
@@ -182,7 +182,6 @@ export default function AnalyticsScreen() {
           <PayBar label="UPI" amount={data?.summary.totalUPI ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.info} />
           <PayBar label={t('payCash')} amount={data?.summary.totalCash ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.warning} />
           <PayBar label={t('payCard')} amount={data?.summary.totalCard ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.success} />
-          <PayBar label={t('udhaar')} amount={data?.summary.creditGiven ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.danger} />
         </View>
       </View>
 

@@ -28,6 +28,8 @@ const productSchema = new mongoose.Schema({
   sortOrder: { type: Number, default: 0 },
   isDefault: { type: Boolean, default: false },
   notes: { type: String, default: '' },
+  // Cloudinary URL of a photo of the product, for recognition on the counter
+  imageUrl: { type: String, default: '' },
   // When non-empty the product sells per pack size and `price` is the base rate
   variants: { type: [productVariantSchema], default: undefined },
   // Explicitly false when an admin chose a single rate for a product that would

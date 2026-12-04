@@ -24,7 +24,7 @@ const scheduleJobs = () => {
             _id: null,
             count: { $sum: 1 },
             billed: { $sum: '$grandTotal' },
-            outstanding: { $sum: '$balanceDue' },
+            discounted: { $sum: '$discountTotal' },
           },
         },
       ]);
@@ -32,7 +32,7 @@ const scheduleJobs = () => {
       if (totals) {
         console.log(
           `[CRON] ${date}: ${totals.count} bills, ₹${Math.round(totals.billed)} billed, `
-          + `₹${Math.round(totals.outstanding)} still due`,
+          + `₹${Math.round(totals.discounted)} given away in discounts`,
         );
       } else {
         console.log(`[CRON] ${date}: no bills raised`);

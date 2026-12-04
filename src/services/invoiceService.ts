@@ -1,6 +1,8 @@
 import { Linking, Share } from 'react-native';
 import { createApiClient } from './apiClient';
-import { AnalyticsSummary, Invoice, InvoiceDraftLine, InvoicePaymentSplit, PaymentMode } from '../types';
+import {
+  AnalyticsSummary, BillDiscount, Invoice, InvoiceDraftLine, InvoicePaymentSplit, PaymentMode,
+} from '../types';
 
 const api = createApiClient();
 
@@ -11,6 +13,8 @@ export interface CreateInvoiceInput {
   customer?: { name?: string; phone?: string; address?: string; gstin?: string };
   paymentMode: PaymentMode;
   payment: Partial<InvoicePaymentSplit>;
+  /** A discount on the whole bill. The server spreads it over the lines. */
+  billDiscount?: BillDiscount;
   notes?: string;
 }
 
@@ -20,7 +24,7 @@ export interface InvoiceSummary {
   taxableTotal: number;
   gstTotal: number;
   discountTotal: number;
-  payments: { cash: number; upi: number; card: number; credit: number };
+  payments: { cash: number; upi: number; card: number };
   topProducts: { sku: string; name: string; qty: number; revenue: number }[];
 }
 
@@ -65,12 +69,6 @@ export const invoiceService = {
 
   async getById(invoiceId: string): Promise<Invoice> {
     const { data } = await api.get(`/invoices/${invoiceId}`);
-    return data;
-  },
-
-  /** Records a payment against a bill that went out on udhaar. */
-  async settle(invoiceId: string, amount: number, mode: 'cash' | 'upi' | 'card'): Promise<Invoice> {
-    const { data } = await api.post(`/invoices/${invoiceId}/settle`, { amount, mode });
     return data;
   },
 

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useLanguage } from '../i18n';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal,
-  ActivityIndicator, Switch, TextInput,
+  ActivityIndicator, Switch, TextInput, Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
@@ -14,10 +14,14 @@ import {
 import {
   PRODUCT_CATEGORIES, PRODUCT_UNITS, GST_RATES, productCategoryIcon,
 } from '../constants/defaultProducts';
-import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, SHADOWS } from '../constants';
+import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, SHADOWS, CLOUDINARY_CONFIG } from '../constants';
+import {
+  chooseImageSource, uploadToCloudinary, uploadErrorMessage,
+} from '../services/imageUpload';
 import { Product, ProductCategory, ProductUnit } from '../types';
 import { inr } from '../utils/invoiceTotals';
 import { showAlert } from '../components/AppAlert';
+import { haptics } from '../utils/haptics';
 import BufferedTextInput from '../components/BufferedTextInput';
 import { aiService } from '../services/aiService';
 import { apiErrorMessage } from '../utils/apiError';
@@ -39,6 +43,7 @@ const blankDraft = () => ({
   price: '',
   costPrice: '',
   gstRate: 18,
+  imageUrl: '',
 });
 
 export default function ProductCatalogScreen({ navigation }: any) {
@@ -56,6 +61,77 @@ export default function ProductCatalogScreen({ navigation }: any) {
   const [draft, setDraft] = useState(blankDraft());
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
   const [askingAi, setAskingAi] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+
+  /**
+   * Offers the camera or the gallery, uploads whatever comes back and hands
+   * the hosted URL to the caller. The camera matters more than the gallery
+   * here: a photo of the box on the rack is how staff recognise a part whose
+   * name is a string of dimensions.
+   */
+  const pickProductPhoto = (onUploaded: (url: string) => void) => {
+    haptics.light();
+    setPhotoError(null);
+    chooseImageSource(
+      {
+        title: t('photoSourceTitle'),
+        camera: t('takePhoto'),
+        gallery: t('chooseFromGallery'),
+        cancel: t('cancel'),
+      },
+      async (uri) => {
+        setPhotoBusy(true);
+        try {
+          const url = await uploadToCloudinary(uri, {
+            folder: `${CLOUDINARY_CONFIG.FOLDER}/products`,
+            fileName: 'product.jpg',
+          });
+          haptics.success();
+          onUploaded(url);
+        } catch (err: any) {
+          haptics.error();
+          setPhotoError(`${t('photoUploadFailed')}: ${uploadErrorMessage(err)}`);
+        } finally {
+          setPhotoBusy(false);
+        }
+      },
+      (message) => { haptics.error(); setPhotoError(message); },
+    );
+  };
+
+  /** The photo block both sheets show, above the rest of the fields. */
+  const photoRow = (url: string | undefined, onChange: (next: string) => void) => (
+    <View style={s.photoRow}>
+      {url
+        ? <Image source={{ uri: url }} style={s.photoThumb} />
+        : (
+          <View style={[s.photoThumb, s.photoEmpty]}>
+            <Text style={s.photoEmptyIcon}>📷</Text>
+          </View>
+        )}
+      <View style={{ flex: 1 }}>
+        <Text style={s.pickerLabel}>{t('productPhoto')}</Text>
+        <View style={s.photoBtnRow}>
+          <TouchableOpacity
+            style={s.photoBtn}
+            disabled={photoBusy}
+            onPress={() => pickProductPhoto(onChange)}
+          >
+            {photoBusy
+              ? <ActivityIndicator size="small" color={COLORS.primary} />
+              : <Text style={s.photoBtnText}>{url ? t('changePhoto') : t('addPhoto')}</Text>}
+          </TouchableOpacity>
+          {!!url && (
+            <TouchableOpacity style={s.photoBtn} onPress={() => { haptics.light(); onChange(''); }}>
+              <Text style={[s.photoBtnText, s.photoRemoveText]}>{t('removePhoto')}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+        {!!photoError && <Text style={s.photoError}>{photoError}</Text>}
+      </View>
+    </View>
+  );
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -86,8 +162,10 @@ export default function ProductCatalogScreen({ navigation }: any) {
         shopId: user.shopId,
         products: next ?? products,
       })).unwrap();
+      haptics.success();
       showAlert({ title: 'Catalogue saved', message: 'Every counter picks up the new rates.' });
     } catch (err: any) {
+      haptics.error();
       showAlert({ title: 'Could not save', message: String(err || 'Try again.') });
     }
   };
@@ -95,10 +173,12 @@ export default function ProductCatalogScreen({ navigation }: any) {
   const handleAdd = () => {
     const price = Number(draft.price);
     if (!draft.name.trim()) {
+      haptics.error();
       showAlert({ title: 'Name the product', message: 'A product needs a name to appear on a bill.' });
       return;
     }
     if (!Number.isFinite(price) || price <= 0) {
+      haptics.error();
       showAlert({ title: 'Set a rate', message: 'A product needs a selling rate.' });
       return;
     }
@@ -111,12 +191,15 @@ export default function ProductCatalogScreen({ navigation }: any) {
       price,
       costPrice: Number(draft.costPrice) || undefined,
       gstRate: draft.gstRate,
+      imageUrl: draft.imageUrl,
     }));
+    haptics.success();
     setDraft(blankDraft());
     setAdding(false);
   };
 
   const confirmRemove = (product: Product) => {
+    haptics.light();
     showAlert({
       title: product.isDefault ? `Switch off ${product.name}?` : `Delete ${product.name}?`,
       message: product.isDefault
@@ -127,17 +210,20 @@ export default function ProductCatalogScreen({ navigation }: any) {
         {
           text: product.isDefault ? 'Switch off' : 'Delete',
           style: 'destructive',
-          onPress: () => dispatch(removeProduct(product.key)),
+          onPress: () => { haptics.heavy(); dispatch(removeProduct(product.key)); },
         },
       ],
     });
   };
 
   const askAi = async () => {
+    haptics.medium();
     setAskingAi(true);
     try {
       setSuggestions(await aiService.getPriceOptimizations(user?.shopId, products.filter((p) => p.active)));
+      haptics.success();
     } catch (err) {
+      haptics.error();
       showAlert({
         title: 'No suggestions right now',
         message: apiErrorMessage(err, 'The pricing assistant could not be reached.'),
@@ -150,6 +236,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
   const applySuggestion = (suggestion: Suggestion) => {
     const product = products.find((p) => p.sku === suggestion.sku);
     if (!product) return;
+    haptics.medium();
     dispatch(updateProduct({ key: product.key, price: suggestion.suggestedPrice }));
     setSuggestions((prev) => prev?.filter((x) => x.sku !== suggestion.sku) ?? null);
   };
@@ -157,7 +244,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
       <View style={s.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={s.back}>
+        <TouchableOpacity onPress={() => { haptics.light(); navigation.goBack(); }} style={s.back}>
           <Text style={s.backText}>‹</Text>
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
@@ -186,14 +273,14 @@ export default function ProductCatalogScreen({ navigation }: any) {
       />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipScroll} contentContainerStyle={s.chipRow}>
-        <TouchableOpacity style={[s.chip, category === 'all' && s.chipActive]} onPress={() => setCategory('all')}>
+        <TouchableOpacity style={[s.chip, category === 'all' && s.chipActive]} onPress={() => { haptics.selection(); setCategory('all'); }}>
           <Text style={[s.chipText, category === 'all' && s.chipTextActive]}>{t('allFilter')}</Text>
         </TouchableOpacity>
         {PRODUCT_CATEGORIES.map((c) => (
           <TouchableOpacity
             key={c.key}
             style={[s.chip, category === c.key && s.chipActive]}
-            onPress={() => setCategory(c.key)}
+            onPress={() => { haptics.selection(); setCategory(c.key); }}
           >
             <Text style={[s.chipText, category === c.key && s.chipTextActive]}>{c.icon} {c.label}</Text>
           </TouchableOpacity>
@@ -217,7 +304,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                 </TouchableOpacity>
               </View>
             ))}
-            <TouchableOpacity onPress={() => setSuggestions(null)}>
+            <TouchableOpacity onPress={() => { haptics.light(); setSuggestions(null); }}>
               <Text style={s.aiDismiss}>{t('dismiss')}</Text>
             </TouchableOpacity>
           </View>
@@ -229,7 +316,9 @@ export default function ProductCatalogScreen({ navigation }: any) {
           return (
             <View key={product.key} style={[s.card, !product.active && s.cardOff]}>
               <View style={s.cardTop}>
-                <Text style={s.cardIcon}>{productCategoryIcon(product.category)}</Text>
+                {product.imageUrl
+                  ? <Image source={{ uri: product.imageUrl }} style={s.cardThumb} />
+                  : <Text style={s.cardIcon}>{productCategoryIcon(product.category)}</Text>}
                 <View style={{ flex: 1 }}>
                   <Text style={[s.name, !product.active && s.nameOff]}>{product.name}</Text>
                   <Text style={s.meta}>
@@ -239,7 +328,10 @@ export default function ProductCatalogScreen({ navigation }: any) {
                 </View>
                 <Switch
                   value={product.active}
-                  onValueChange={(v) => { dispatch(updateProduct({ key: product.key, active: v })); }}
+                  onValueChange={(v) => {
+                    haptics.selection();
+                    dispatch(updateProduct({ key: product.key, active: v }));
+                  }}
                   trackColor={{ true: COLORS.primaryLight, false: COLORS.border }}
                   thumbColor={product.active ? COLORS.primary : COLORS.muted}
                 />
@@ -278,7 +370,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
               )}
 
               <View style={s.cardActions}>
-                <TouchableOpacity style={s.action} onPress={() => setEditing(product)}>
+                <TouchableOpacity style={s.action} onPress={() => { haptics.light(); setEditing(product); }}>
                   <Text style={s.actionText}>{t('edit')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.action} onPress={() => confirmRemove(product)}>
@@ -304,7 +396,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
             ? <ActivityIndicator color={COLORS.primaryDark} />
             : <Text style={s.footerGhostText}>{t('suggestRates')}</Text>}
         </TouchableOpacity>
-        <TouchableOpacity style={s.footerGhost} onPress={() => setAdding(true)}>
+        <TouchableOpacity style={s.footerGhost} onPress={() => { haptics.medium(); setAdding(true); }}>
           <Text style={s.footerGhostText}>{t('addShort')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -324,6 +416,8 @@ export default function ProductCatalogScreen({ navigation }: any) {
           <View style={[s.sheet, { paddingBottom: insets.bottom + SPACING.lg }]}>
             <ScrollView keyboardShouldPersistTaps="handled">
               <Text style={s.sheetTitle}>{t('addAProduct')}</Text>
+
+              {photoRow(draft.imageUrl, (next) => setDraft({ ...draft, imageUrl: next }))}
 
               <BufferedTextInput
                 style={s.input} placeholder={'Name, e.g. Brass Hinge 3"'}
@@ -359,7 +453,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                   <TouchableOpacity
                     key={u}
                     style={[s.pill, draft.unit === u && s.pillActive]}
-                    onPress={() => setDraft({ ...draft, unit: u })}
+                    onPress={() => { haptics.selection(); setDraft({ ...draft, unit: u }); }}
                   >
                     <Text style={[s.pillText, draft.unit === u && s.pillTextActive]}>{u}</Text>
                   </TouchableOpacity>
@@ -372,7 +466,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                   <TouchableOpacity
                     key={c.key}
                     style={[s.pill, draft.category === c.key && s.pillActive]}
-                    onPress={() => setDraft({ ...draft, category: c.key })}
+                    onPress={() => { haptics.selection(); setDraft({ ...draft, category: c.key }); }}
                   >
                     <Text style={[s.pillText, draft.category === c.key && s.pillTextActive]}>
                       {c.label}
@@ -387,7 +481,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                   <TouchableOpacity
                     key={rate}
                     style={[s.pill, draft.gstRate === rate && s.pillActive]}
-                    onPress={() => setDraft({ ...draft, gstRate: rate })}
+                    onPress={() => { haptics.selection(); setDraft({ ...draft, gstRate: rate }); }}
                   >
                     <Text style={[s.pillText, draft.gstRate === rate && s.pillTextActive]}>{rate}%</Text>
                   </TouchableOpacity>
@@ -397,7 +491,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
               <TouchableOpacity style={s.footerPrimary} onPress={handleAdd}>
                 <Text style={s.footerPrimaryText}>{t('addToCatalogue')}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={s.ghostBtn} onPress={() => setAdding(false)}>
+              <TouchableOpacity style={s.ghostBtn} onPress={() => { haptics.light(); setAdding(false); }}>
                 <Text style={s.ghostBtnText}>{t('cancel')}</Text>
               </TouchableOpacity>
             </ScrollView>
@@ -412,6 +506,11 @@ export default function ProductCatalogScreen({ navigation }: any) {
             {editing && (
               <ScrollView keyboardShouldPersistTaps="handled">
                 <Text style={s.sheetTitle}>{editing.name}</Text>
+
+                {photoRow(editing.imageUrl, (next) => {
+                  setEditing({ ...editing, imageUrl: next });
+                  dispatch(updateProduct({ key: editing.key, imageUrl: next }));
+                })}
 
                 <BufferedTextInput
                   style={s.input} placeholder={t('name')} placeholderTextColor={COLORS.muted}
@@ -460,6 +559,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                       key={rate}
                       style={[s.pill, editing.gstRate === rate && s.pillActive]}
                       onPress={() => {
+                        haptics.selection();
                         setEditing({ ...editing, gstRate: rate });
                         dispatch(updateProduct({ key: editing.key, gstRate: rate }));
                       }}
@@ -481,6 +581,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                   <Switch
                     value={!!editing.variants?.length}
                     onValueChange={(v) => {
+                      haptics.medium();
                       dispatch(setProductVarianted({ key: editing.key, varianted: v }));
                       setEditing(null);
                     }}
@@ -516,7 +617,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                 >
                   <Text style={s.footerPrimaryText}>{t('saveCatalogue')}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={s.ghostBtn} onPress={() => setEditing(null)}>
+                <TouchableOpacity style={s.ghostBtn} onPress={() => { haptics.light(); setEditing(null); }}>
                   <Text style={s.ghostBtnText}>{t('done')}</Text>
                 </TouchableOpacity>
               </ScrollView>
@@ -583,6 +684,30 @@ const s = StyleSheet.create({
   cardOff: { opacity: 0.6 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   cardIcon: { fontSize: 22 },
+  cardThumb: {
+    width: 44, height: 44, borderRadius: BORDER_RADIUS.md,
+    backgroundColor: COLORS.borderLight,
+  },
+
+  photoRow: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.md,
+    marginBottom: SPACING.md,
+  },
+  photoThumb: {
+    width: 72, height: 72, borderRadius: BORDER_RADIUS.md,
+    backgroundColor: COLORS.borderLight,
+  },
+  photoEmpty: { alignItems: 'center', justifyContent: 'center' },
+  photoEmptyIcon: { fontSize: 26 },
+  photoBtnRow: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.xs },
+  photoBtn: {
+    paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md,
+    borderRadius: BORDER_RADIUS.md, borderWidth: 1, borderColor: COLORS.border,
+    minHeight: 38, justifyContent: 'center',
+  },
+  photoBtnText: { fontSize: FONT_SIZE.sm, fontWeight: '600', color: COLORS.primary },
+  photoRemoveText: { color: COLORS.danger },
+  photoError: { fontSize: FONT_SIZE.xs, color: COLORS.danger, marginTop: SPACING.xs },
   name: { fontSize: FONT_SIZE.md, fontWeight: '700', color: COLORS.black },
   nameOff: { textDecorationLine: 'line-through', color: COLORS.muted },
   meta: { fontSize: FONT_SIZE.xs, color: COLORS.muted, marginTop: 2 },

@@ -10,6 +10,7 @@ import { RootState, AppDispatch } from '../store';
 import {
   ensureFreshCart, addToCart, removeFromCart,
   setCustomerName, setCustomerPhone, setCustomerGstin, setCartNotes, clearCart,
+  setLineDiscount, setBillDiscount,
   fetchCatalog, getSellableUnits, SellableUnit,
 } from '../store/slices/catalogSlice';
 import { PRODUCT_CATEGORIES } from '../constants/defaultProducts';
@@ -170,58 +171,84 @@ export default function CounterSaleScreen({ navigation, route }: any) {
       .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   }, [products, category, search]);
 
-  /** The cart, as invoice lines the totals engine and the API both understand. */
-  const draftLines: InvoiceDraftLine[] = useMemo(() =>
+  /**
+   * The cart, as invoice lines the totals engine and the API both understand.
+   * The sellable-unit key rides along so the row can set a discount against
+   * the line it belongs to.
+   */
+  const cartRows: { key: string; line: InvoiceDraftLine }[] = useMemo(() =>
     Object.entries(cart.lines)
       .filter(([, qty]) => qty > 0)
       .map(([key, qty]) => {
         const unit = unitsByKey.get(key);
         if (!unit) return null;
         return {
-          productKey: unit.productKey,
-          variantKey: unit.variantKey,
-          sku: unit.sku,
-          name: unit.variantName ? `${unit.name} — ${unit.variantName}` : unit.name,
-          unit: unit.unit,
-          hsn: unit.hsn,
-          qty,
-          rate: cart.rateOverrides[key] ?? unit.price,
-          discountPct: cart.discounts[key] ?? 0,
-          gstRate: unit.gstRate,
-        } as InvoiceDraftLine;
+          key,
+          line: {
+            productKey: unit.productKey,
+            variantKey: unit.variantKey,
+            sku: unit.sku,
+            name: unit.variantName ? `${unit.name} — ${unit.variantName}` : unit.name,
+            unit: unit.unit,
+            hsn: unit.hsn,
+            qty,
+            rate: cart.rateOverrides[key] ?? unit.price,
+            discountPct: cart.discounts[key] ?? 0,
+            gstRate: unit.gstRate,
+          } as InvoiceDraftLine,
+        };
       })
-      .filter(Boolean) as InvoiceDraftLine[],
+      .filter(Boolean) as { key: string; line: InvoiceDraftLine }[],
   [cart.lines, cart.rateOverrides, cart.discounts, unitsByKey]);
+
+  const draftLines: InvoiceDraftLine[] = useMemo(
+    () => cartRows.map((r) => r.line), [cartRows],
+  );
 
   const interState = isInterState(cart.customerGstin, stateCode);
   const totals = useMemo(
-    () => computeInvoiceTotals(draftLines, { pricesIncludeTax, interState }),
-    [draftLines, pricesIncludeTax, interState],
+    () => computeInvoiceTotals(draftLines, {
+      pricesIncludeTax,
+      interState,
+      billDiscount: cart.billDiscount,
+    }),
+    [draftLines, pricesIncludeTax, interState, cart.billDiscount],
   );
 
   const itemCount = draftLines.reduce((n, l) => n + l.qty, 0);
 
-  // Anything the customer has not handed over is udhaar, whichever buttons
-  // were pressed — the same rule the server settles on.
+  // The shop does not sell on credit, so the bill has to be covered before it
+  // can be saved. A single-mode sale always is; a split has to be typed up to
+  // the total, and the shortfall is what the save button refuses.
   const collected = paymentMode === 'split'
     ? (Number(splitCash) || 0) + (Number(splitUpi) || 0) + (Number(splitCard) || 0)
-    : paymentMode === 'credit' ? 0 : totals.grandTotal;
-  const balanceDue = Math.max(0, Math.round((totals.grandTotal - collected) * 100) / 100);
+    : totals.grandTotal;
+  const shortfall = Math.max(0, Math.round((totals.grandTotal - collected) * 100) / 100);
 
   const paymentSplit = () => {
     if (paymentMode === 'split') {
       return { cash: Number(splitCash) || 0, upi: Number(splitUpi) || 0, card: Number(splitCard) || 0 };
     }
-    if (paymentMode === 'credit') return {};
     return { [paymentMode]: totals.grandTotal };
   };
 
   const handleSave = async () => {
     if (!user?.shopId) {
+      haptics.error();
       showAlert({ title: 'No shop assigned', message: 'Ask an admin to assign you to a shop before billing.' });
       return;
     }
     if (!draftLines.length) return;
+    // The server refuses a bill that is not covered; say so here rather than
+    // letting the staff member find out after a round trip.
+    if (shortfall > 0) {
+      haptics.error();
+      showAlert({
+        title: `₹${inr(shortfall)} ${t('shortOfTotal').toLowerCase()}`,
+        message: t('collectFullAmount'),
+      });
+      return;
+    }
 
     setSaving(true);
     try {
@@ -235,6 +262,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
         },
         paymentMode,
         payment: paymentSplit(),
+        billDiscount: cart.billDiscount.value > 0 ? cart.billDiscount : undefined,
         notes: cart.notes.trim(),
       });
       haptics.success();
@@ -244,6 +272,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
       setPaymentMode('cash');
       setSplitCash(''); setSplitUpi(''); setSplitCard('');
     } catch (err) {
+      haptics.error();
       showAlert({
         title: 'Could not save the bill',
         message: apiErrorMessage(err, 'The bill was not saved. Check the connection and try again.'),
@@ -255,8 +284,10 @@ export default function CounterSaleScreen({ navigation, route }: any) {
 
   const handlePrint = async () => {
     if (!saved) return;
+    haptics.light();
     const opened = await invoiceService.print(saved);
     if (!opened) {
+      haptics.error();
       showAlert({
         title: 'Could not open the bill',
         message: 'No browser on this phone could open the print page. Try sharing it instead.',
@@ -265,12 +296,17 @@ export default function CounterSaleScreen({ navigation, route }: any) {
   };
 
   const confirmDiscard = () => {
+    haptics.light();
     showAlert({
       title: 'Clear this bill?',
       message: `${itemCount} item${itemCount === 1 ? '' : 's'} will be removed from the counter.`,
       buttons: [
         { text: 'Keep', style: 'cancel' },
-        { text: 'Clear', style: 'destructive', onPress: () => dispatch(clearCart()) },
+        {
+          text: 'Clear',
+          style: 'destructive',
+          onPress: () => { haptics.heavy(); dispatch(clearCart()); },
+        },
       ],
     });
   };
@@ -291,26 +327,26 @@ export default function CounterSaleScreen({ navigation, route }: any) {
           <Text style={s.doneTitle}>{t('billSaved')}</Text>
           <Text style={s.doneNo}>{saved.invoiceNo}</Text>
           <Text style={s.doneAmount}>₹{inr(saved.grandTotal)}</Text>
-          {saved.balanceDue > 0 && (
-            <Text style={s.doneDue}>₹{inr(saved.balanceDue)} still due</Text>
-          )}
 
           <TouchableOpacity style={s.primaryBtn} onPress={handlePrint}>
             <Text style={s.primaryBtnText}>{t('printOrPdf')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={s.secondaryBtn}
-            onPress={() => invoiceService.share(saved, user?.shopName)}
+            onPress={() => { haptics.light(); invoiceService.share(saved, user?.shopName); }}
           >
             <Text style={s.secondaryBtnText}>{t('sendToCustomer')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={s.secondaryBtn}
-            onPress={() => navigation.navigate('InvoiceDetail', { invoiceId: saved.id || saved._id })}
+            onPress={() => {
+              haptics.light();
+              navigation.navigate('InvoiceDetail', { invoiceId: saved.id || saved._id });
+            }}
           >
             <Text style={s.secondaryBtnText}>{t('viewBill')}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={s.ghostBtn} onPress={() => setSaved(null)}>
+          <TouchableOpacity style={s.ghostBtn} onPress={() => { haptics.medium(); setSaved(null); }}>
             <Text style={s.ghostBtnText}>{t('newSale')}</Text>
           </TouchableOpacity>
         </ScrollView>
@@ -326,7 +362,10 @@ export default function CounterSaleScreen({ navigation, route }: any) {
           <Text style={s.title}>{t('counterSale')}</Text>
           <Text style={s.subtitle}>{user?.shopName || 'Shop'}</Text>
         </View>
-        <TouchableOpacity style={s.headerLink} onPress={() => navigation.navigate('InvoiceList')}>
+        <TouchableOpacity
+          style={s.headerLink}
+          onPress={() => { haptics.light(); navigation.navigate('InvoiceList'); }}
+        >
           <Text style={s.headerLinkText}>{t('billsTotal')}</Text>
         </TouchableOpacity>
       </View>
@@ -348,7 +387,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
       >
         <TouchableOpacity
           style={[s.chip, category === 'all' && s.chipActive]}
-          onPress={() => setCategory('all')}
+          onPress={() => { haptics.selection(); setCategory('all'); }}
         >
           <Text style={[s.chipText, category === 'all' && s.chipTextActive]}>{t('allFilter')}</Text>
         </TouchableOpacity>
@@ -356,7 +395,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
           <TouchableOpacity
             key={c.key}
             style={[s.chip, category === c.key && s.chipActive]}
-            onPress={() => setCategory(c.key)}
+            onPress={() => { haptics.selection(); setCategory(c.key); }}
           >
             <Text style={[s.chipText, category === c.key && s.chipTextActive]}>
               {c.icon} {c.label}
@@ -401,7 +440,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
             <Text style={s.cartCount}>{itemCount} item{itemCount === 1 ? '' : 's'}</Text>
             <Text style={s.cartTotal}>₹{inr(totals.grandTotal)}</Text>
           </View>
-          <TouchableOpacity style={s.checkoutBtn} onPress={() => setCheckoutOpen(true)}>
+          <TouchableOpacity style={s.checkoutBtn} onPress={() => { haptics.medium(); setCheckoutOpen(true); }}>
             <Text style={s.checkoutBtnText}>{t('checkoutArrow')}</Text>
           </TouchableOpacity>
         </View>
@@ -415,15 +454,80 @@ export default function CounterSaleScreen({ navigation, route }: any) {
             <ScrollView keyboardShouldPersistTaps="handled">
               <Text style={s.sheetTitle}>{t('checkout')}</Text>
 
-              {draftLines.map((line) => (
-                <View key={`${line.productKey}-${line.variantKey ?? ''}`} style={s.lineRow}>
-                  <Text style={s.lineName} numberOfLines={1}>{line.name}</Text>
-                  <Text style={s.lineQty}>{line.qty} × ₹{inr(line.rate)}</Text>
-                  <Text style={s.lineTotal}>₹{inr(line.qty * line.rate)}</Text>
+              {cartRows.map(({ key, line }) => (
+                <View key={key} style={s.lineBlock}>
+                  <View style={s.lineRow}>
+                    <Text style={s.lineName} numberOfLines={1}>{line.name}</Text>
+                    <Text style={s.lineQty}>{line.qty} × ₹{inr(line.rate)}</Text>
+                    <Text style={s.lineTotal}>₹{inr(line.qty * line.rate)}</Text>
+                  </View>
+                  <View style={s.lineDiscountRow}>
+                    <Text style={s.lineDiscountLabel}>{t('lineDiscount')}</Text>
+                    <BufferedTextInput
+                      style={s.lineDiscountInput}
+                      placeholder="0"
+                      placeholderTextColor={COLORS.muted}
+                      keyboardType="numeric"
+                      value={line.discountPct ? String(line.discountPct) : ''}
+                      onChangeText={(v) => dispatch(setLineDiscount({
+                        key,
+                        discountPct: Number(v) || 0,
+                      }))}
+                    />
+                    <Text style={s.lineDiscountLabel}>%</Text>
+                  </View>
                 </View>
               ))}
 
+              {/* One discount on the whole bill, on top of any per-line ones.
+                  It is spread back across the lines when the bill is totalled,
+                  so the GST on each line stays right. */}
+              <Text style={s.fieldLabel}>{t('billDiscount')}</Text>
+              <View style={s.modeRow}>
+                {(['amount', 'percent'] as const).map((type) => (
+                  <TouchableOpacity
+                    key={type}
+                    style={[s.modeChip, cart.billDiscount.type === type && s.modeChipActive]}
+                    onPress={() => {
+                      haptics.selection();
+                      dispatch(setBillDiscount({ type, value: cart.billDiscount.value }));
+                    }}
+                  >
+                    <Text style={[
+                      s.modeText,
+                      cart.billDiscount.type === type && s.modeTextActive,
+                    ]}>
+                      {type === 'amount' ? t('offRupees') : t('offPercent')}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+                <BufferedTextInput
+                  style={[s.input, s.discountInput]}
+                  placeholder="0"
+                  placeholderTextColor={COLORS.muted}
+                  keyboardType="numeric"
+                  value={cart.billDiscount.value ? String(cart.billDiscount.value) : ''}
+                  onChangeText={(v) => dispatch(setBillDiscount({
+                    type: cart.billDiscount.type,
+                    value: Number(v) || 0,
+                  }))}
+                />
+              </View>
+
               <View style={s.totalsBox}>
+                {totals.discountTotal > 0 && (
+                  <View style={s.totalLine}>
+                    <Text style={s.totalLabel}>
+                      {t('discount')}
+                      {totals.billDiscountTotal > 0
+                        ? ` (${t('discountOnBill')} ₹${inr(totals.billDiscountTotal)})`
+                        : ''}
+                    </Text>
+                    <Text style={[s.totalValue, s.discountValue]}>
+                      −₹{inr(totals.discountTotal, 2)}
+                    </Text>
+                  </View>
+                )}
                 <View style={s.totalLine}>
                   <Text style={s.totalLabel}>{t('taxableValue')}</Text>
                   <Text style={s.totalValue}>₹{inr(totals.taxableTotal, 2)}</Text>
@@ -489,14 +593,14 @@ export default function CounterSaleScreen({ navigation, route }: any) {
 
               <Text style={s.fieldLabel}>{t('payment')}</Text>
               <View style={s.modeRow}>
-                {(['cash', 'upi', 'card', 'credit', 'split'] as PaymentMode[]).map((mode) => (
+                {(['cash', 'upi', 'card', 'split'] as PaymentMode[]).map((mode) => (
                   <TouchableOpacity
                     key={mode}
                     style={[s.modeChip, paymentMode === mode && s.modeChipActive]}
-                    onPress={() => setPaymentMode(mode)}
+                    onPress={() => { haptics.selection(); setPaymentMode(mode); }}
                   >
                     <Text style={[s.modeText, paymentMode === mode && s.modeTextActive]}>
-                      {mode === 'credit' ? 'Udhaar' : mode.toUpperCase()}
+                      {mode.toUpperCase()}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -519,19 +623,15 @@ export default function CounterSaleScreen({ navigation, route }: any) {
                 </View>
               )}
 
-              {/* Split opens with all three boxes empty, which is arithmetically
-                  the whole bill on udhaar — but announcing that before anything
-                  has been typed reads as a decision already made. Until a figure
-                  is entered, say what to do instead of what will happen. */}
+              {/* A split opens with the three boxes empty, which is not yet a
+                  shortfall — nothing has been typed. Say what to do until a
+                  figure is entered, and only then what is still missing. */}
               {paymentMode === 'split' && collected === 0 && (
                 <Text style={s.hintNote}>{t('splitHint')}</Text>
               )}
-              {paymentMode === 'credit' && (
-                <Text style={s.dueNote}>{t('wholeBillUdhaar')}</Text>
-              )}
-              {paymentMode === 'split' && collected > 0 && balanceDue > 0 && (
+              {paymentMode === 'split' && collected > 0 && shortfall > 0 && (
                 <Text style={s.dueNote}>
-                  ₹{inr(balanceDue)} {t('goesOnUdhaar')}
+                  ₹{inr(shortfall)} {t('shortOfTotal')}
                 </Text>
               )}
 
@@ -552,7 +652,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
                   ? <ActivityIndicator color={COLORS.white} />
                   : <Text style={s.primaryBtnText}>Save bill · ₹{inr(totals.grandTotal)}</Text>}
               </TouchableOpacity>
-              <TouchableOpacity style={s.ghostBtn} onPress={() => setCheckoutOpen(false)}>
+              <TouchableOpacity style={s.ghostBtn} onPress={() => { haptics.light(); setCheckoutOpen(false); }}>
                 <Text style={s.ghostBtnText}>{t('backToCounter')}</Text>
               </TouchableOpacity>
             </ScrollView>
@@ -671,6 +771,19 @@ const s = StyleSheet.create({
   sheetTitle: { fontSize: FONT_SIZE.xl, fontWeight: '800', color: COLORS.black, marginBottom: SPACING.md },
 
   lineRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 5, gap: SPACING.sm },
+  lineBlock: { borderBottomWidth: 1, borderBottomColor: COLORS.borderLight, paddingBottom: 4 },
+  lineDiscountRow: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.xs,
+    paddingBottom: SPACING.xs,
+  },
+  lineDiscountLabel: { fontSize: FONT_SIZE.xs, color: COLORS.muted },
+  lineDiscountInput: {
+    minWidth: 54, paddingVertical: 4, paddingHorizontal: SPACING.sm,
+    borderWidth: 1, borderColor: COLORS.border, borderRadius: BORDER_RADIUS.sm,
+    fontSize: FONT_SIZE.xs, color: COLORS.black, textAlign: 'right',
+  },
+  discountInput: { flex: 1, marginTop: 0, marginBottom: 0, minWidth: 80 },
+  discountValue: { color: COLORS.success },
   lineName: { flex: 1, fontSize: FONT_SIZE.sm, color: COLORS.dark },
   lineQty: { fontSize: FONT_SIZE.xs, color: COLORS.muted },
   lineTotal: { fontSize: FONT_SIZE.sm, fontWeight: '700', color: COLORS.black, minWidth: 64, textAlign: 'right' },
@@ -702,11 +815,15 @@ const s = StyleSheet.create({
   },
   hint: { fontSize: FONT_SIZE.xs, color: COLORS.info, marginBottom: SPACING.sm },
 
-  modeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
+  // alignItems matters: the bill-discount row sets a full-height input beside
+  // these chips, and the default `stretch` pulled them to its height, which a
+  // pill radius then rounded into circles.
+  modeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACING.sm },
   modeChip: {
     paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm,
     borderRadius: BORDER_RADIUS.full, borderWidth: 1, borderColor: COLORS.border,
     backgroundColor: COLORS.white,
+    flexShrink: 0,
   },
   modeChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
   modeText: { fontSize: FONT_SIZE.sm, fontWeight: '700', color: COLORS.medium },
@@ -751,9 +868,5 @@ const s = StyleSheet.create({
   doneAmount: {
     fontSize: FONT_SIZE.display, fontWeight: '800', color: COLORS.black,
     textAlign: 'center', marginTop: SPACING.sm,
-  },
-  doneDue: {
-    fontSize: FONT_SIZE.md, color: COLORS.warning, fontWeight: '700',
-    textAlign: 'center', marginTop: 4,
   },
 });

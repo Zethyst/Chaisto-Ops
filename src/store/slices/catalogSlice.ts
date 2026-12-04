@@ -1,6 +1,6 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { REHYDRATE } from 'redux-persist';
-import { Product, ProductUnit, ProductVariant } from '../../types';
+import { BillDiscount, Product, ProductUnit, ProductVariant } from '../../types';
 import { DEFAULT_PRODUCTS, packVariants } from '../../constants/defaultProducts';
 import { shopConfigService } from '../../services/shopConfigService';
 import { todayISO } from '../../utils/date';
@@ -118,6 +118,12 @@ export interface CartState {
   rateOverrides: Record<string, number>;
   /** sellable unit key → line discount, as a percentage */
   discounts: Record<string, number>;
+  /**
+   * A discount on the whole bill, on top of any line discounts. Held as
+   * entered — ₹ or % — and spread across the lines only when the bill is
+   * totalled, because GST is worked out line by line.
+   */
+  billDiscount: BillDiscount;
   customerName: string;
   customerPhone: string;
   customerGstin: string;
@@ -181,12 +187,57 @@ const freshCart = (): CartState => ({
   lines: {},
   rateOverrides: {},
   discounts: {},
+  billDiscount: { type: 'amount', value: 0 },
   customerName: '',
   customerPhone: '',
   customerGstin: '',
   notes: '',
   date: todayStr(),
 });
+
+/**
+ * A cart restored from storage, brought up to the current shape.
+ *
+ * The cart is persisted, so a phone that updates mid-week comes back holding
+ * a cart written by the *previous* build — one missing every field added
+ * since. Reading such a cart straight back crashed the counter screen the
+ * moment the bill-discount field appeared, so a restored cart is folded onto
+ * a fresh one here and every field is checked for the type it should have.
+ * Its date is kept: whether a cart is stale is `ensureFreshCart`'s decision.
+ */
+const normalizeCart = (persisted: any): CartState => {
+  const base = freshCart();
+  if (!persisted || typeof persisted !== 'object') return base;
+
+  const numberMap = (v: any): Record<string, number> => {
+    if (!v || typeof v !== 'object') return {};
+    const out: Record<string, number> = {};
+    Object.entries(v).forEach(([key, raw]) => {
+      const n = Number(raw);
+      if (Number.isFinite(n)) out[key] = n;
+    });
+    return out;
+  };
+  const str = (v: any, fallback: string) => (typeof v === 'string' ? v : fallback);
+
+  const discount = persisted.billDiscount;
+  const value = Number(discount?.value);
+
+  return {
+    lines: numberMap(persisted.lines),
+    rateOverrides: numberMap(persisted.rateOverrides),
+    discounts: numberMap(persisted.discounts),
+    billDiscount: {
+      type: discount?.type === 'percent' ? 'percent' : 'amount',
+      value: Number.isFinite(value) ? Math.max(0, value) : 0,
+    },
+    customerName: str(persisted.customerName, ''),
+    customerPhone: str(persisted.customerPhone, ''),
+    customerGstin: str(persisted.customerGstin, ''),
+    notes: str(persisted.notes, ''),
+    date: str(persisted.date, base.date),
+  };
+};
 
 const initialState: CatalogState = {
   products: DEFAULT_PRODUCTS,
@@ -284,6 +335,12 @@ const catalogSlice = createSlice({
       if (rate === null || !Number.isFinite(rate) || rate < 0) delete state.cart.rateOverrides[key];
       else state.cart.rateOverrides[key] = rate;
     },
+    setBillDiscount: (state, action: PayloadAction<BillDiscount>) => {
+      state.cart.billDiscount = {
+        type: action.payload.type,
+        value: Math.max(0, action.payload.value || 0),
+      };
+    },
     setLineDiscount: (state, action: PayloadAction<{ key: string; discountPct: number }>) => {
       const { key, discountPct } = action.payload;
       const clamped = Math.min(100, Math.max(0, discountPct));
@@ -323,6 +380,7 @@ const catalogSlice = createSlice({
         sortOrder: state.products.length,
         isDefault: false,
         notes: action.payload.notes ?? '',
+        imageUrl: action.payload.imageUrl ?? '',
       });
     },
     updateProduct: (state, action: PayloadAction<{ key: string } & Partial<Product>>) => {
@@ -383,7 +441,7 @@ const catalogSlice = createSlice({
           products: persisted.products?.length
             ? normalizeProducts(persisted.products)
             : state.products,
-          cart: persisted.cart ?? state.cart,
+          cart: normalizeCart(persisted.cart),
         };
       })
       .addCase(fetchCatalog.fulfilled, (state, action) => {
@@ -409,7 +467,7 @@ const catalogSlice = createSlice({
 
 export const {
   ensureFreshCart, addToCart, removeFromCart, setCartQty,
-  setLineRate, setLineDiscount,
+  setLineRate, setLineDiscount, setBillDiscount,
   setCustomerName, setCustomerPhone, setCustomerGstin, setCartNotes, clearCart,
   addProduct, updateProduct, updateProductVariant, setProductVarianted,
   removeProduct, setProducts,

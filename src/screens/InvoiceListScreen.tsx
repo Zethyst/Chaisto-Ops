@@ -13,13 +13,16 @@ import { Invoice } from '../types';
 import { inr } from '../utils/invoiceTotals';
 import { todayISO } from '../utils/date';
 import { apiErrorMessage } from '../utils/apiError';
+import { haptics } from '../utils/haptics';
 
-type Range = 'today' | 'month' | 'due';
+type Range = 'today' | 'month';
 
+// `partial` and `credit` are only ever read, never written: the shop stopped
+// selling on credit, but bills raised before that still carry the status.
 const STATUS_STYLE: Record<Invoice['status'], { label: string; bg: string; fg: string }> = {
   paid: { label: 'Paid', bg: COLORS.successBg, fg: COLORS.success },
   partial: { label: 'Part paid', bg: COLORS.warningBg, fg: COLORS.warning },
-  credit: { label: 'Udhaar', bg: COLORS.infoBg, fg: COLORS.info },
+  credit: { label: 'Unpaid', bg: COLORS.infoBg, fg: COLORS.info },
   cancelled: { label: 'Cancelled', bg: COLORS.dangerBg, fg: COLORS.danger },
 };
 
@@ -44,9 +47,6 @@ function InvoiceRow({ invoice, onPress }: { invoice: Invoice; onPress: () => voi
         <View style={[s.badge, { backgroundColor: badge.bg }]}>
           <Text style={[s.badgeText, { color: badge.fg }]}>{badge.label}</Text>
         </View>
-        {invoice.balanceDue > 0 && !cancelled && (
-          <Text style={s.rowDue}>₹{inr(invoice.balanceDue)} due</Text>
-        )}
       </View>
     </TouchableOpacity>
   );
@@ -79,7 +79,7 @@ export default function InvoiceListScreen({ navigation }: any) {
         ...query,
         ...(search.trim() ? { q: search.trim() } : {}),
       });
-      setInvoices(range === 'due' ? rows.filter((i) => i.balanceDue > 0 && i.status !== 'cancelled') : rows);
+      setInvoices(rows);
     } catch (err) {
       setError(apiErrorMessage(err, 'Could not load the bills.'));
     } finally {
@@ -102,14 +102,14 @@ export default function InvoiceListScreen({ navigation }: any) {
     return {
       count: live.length,
       billed: live.reduce((sum, i) => sum + i.grandTotal, 0),
-      due: live.reduce((sum, i) => sum + i.balanceDue, 0),
+      discount: live.reduce((sum, i) => sum + (i.discountTotal || 0), 0),
     };
   }, [invoices]);
 
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
       <View style={s.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={s.back}>
+        <TouchableOpacity onPress={() => { haptics.light(); navigation.goBack(); }} style={s.back}>
           <Text style={s.backText}>‹</Text>
         </TouchableOpacity>
         <Text style={s.title}>{t('billsTotal')}</Text>
@@ -127,20 +127,20 @@ export default function InvoiceListScreen({ navigation }: any) {
         </View>
         <View style={s.summaryDivider} />
         <View style={s.summaryCell}>
-          <Text style={[s.summaryValue, totals.due > 0 && { color: COLORS.warning }]}>
-            ₹{inr(totals.due)}
+          <Text style={[s.summaryValue, totals.discount > 0 && { color: COLORS.warning }]}>
+            ₹{inr(totals.discount)}
           </Text>
-          <Text style={s.summaryLabel}>{t('outstanding')}</Text>
+          <Text style={s.summaryLabel}>{t('discountsGiven')}</Text>
         </View>
       </View>
 
       <View style={s.tabs}>
-        {([['today', 'Today'], ['month', 'This month'], ['due', 'Udhaar']] as [Range, string][])
+        {([['today', 'Today'], ['month', 'This month']] as [Range, string][])
           .map(([key, label]) => (
             <TouchableOpacity
               key={key}
               style={[s.tab, range === key && s.tabActive]}
-              onPress={() => setRange(key)}
+              onPress={() => { haptics.selection(); setRange(key); }}
             >
               <Text style={[s.tabText, range === key && s.tabTextActive]}>{label}</Text>
             </TouchableOpacity>
@@ -166,22 +166,24 @@ export default function InvoiceListScreen({ navigation }: any) {
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={() => { setRefreshing(true); load(); }}
+              onRefresh={() => { haptics.light(); setRefreshing(true); load(); }}
               tintColor={COLORS.primary}
             />
           }
           renderItem={({ item }) => (
             <InvoiceRow
               invoice={item}
-              onPress={() => navigation.navigate('InvoiceDetail', { invoiceId: item.id || item._id })}
+              onPress={() => {
+                haptics.light();
+                navigation.navigate('InvoiceDetail', { invoiceId: item.id || item._id });
+              }}
             />
           )}
           ListEmptyComponent={
             <Text style={s.empty}>
               {error
                 || (search ? `No bill matches "${search}"`
-                  : range === 'due' ? 'Nothing is outstanding — every bill is settled.'
-                    : 'No bills yet for this period.')}
+                  : 'No bills yet for this period.')}
             </Text>
           }
         />
@@ -193,7 +195,10 @@ export default function InvoiceListScreen({ navigation }: any) {
           // `fresh` tells the counter to drop any bill it is still showing;
           // without it the screen keeps the last sale's success state and the
           // FAB appears to reopen the bill you just saved.
-          onPress={() => navigation.navigate('CounterSale', { fresh: Date.now() })}
+          onPress={() => {
+            haptics.medium();
+            navigation.navigate('CounterSale', { fresh: Date.now() });
+          }}
         >
           <Text style={s.fabText}>{t('addNewSale')}</Text>
         </TouchableOpacity>
@@ -249,7 +254,6 @@ const s = StyleSheet.create({
   rowMeta: { fontSize: FONT_SIZE.xs, color: COLORS.muted, marginTop: 2 },
   rowRight: { alignItems: 'flex-end', justifyContent: 'center', gap: 4 },
   rowAmount: { fontSize: FONT_SIZE.lg, fontWeight: '800', color: COLORS.black },
-  rowDue: { fontSize: FONT_SIZE.xs, color: COLORS.warning, fontWeight: '700' },
   struck: { textDecorationLine: 'line-through', color: COLORS.muted },
   badge: { paddingHorizontal: SPACING.sm, paddingVertical: 2, borderRadius: BORDER_RADIUS.sm },
   badgeText: { fontSize: FONT_SIZE.xs, fontWeight: '700' },

@@ -1,4 +1,4 @@
-import { InvoiceDraftLine } from '../types';
+import { BillDiscount, InvoiceDraftLine } from '../types';
 
 /**
  * GST maths for a counter invoice.
@@ -34,6 +34,8 @@ export interface ComputedLine extends InvoiceDraftLine {
 export interface InvoiceTotals {
   items: ComputedLine[];
   subtotal: number;
+  /** What the bill-level discount came to, in ₹. */
+  billDiscountTotal: number;
   discountTotal: number;
   taxableTotal: number;
   gstTotal: number;
@@ -79,6 +81,49 @@ export function computeLine(line: InvoiceDraftLine, pricesIncludeTax: boolean): 
 }
 
 /**
+ * What a bill-level discount is worth in rupees. A percentage comes off what
+ * the lines total after their own discounts; a flat amount can never exceed
+ * that, because a bill cannot go negative.
+ */
+export function billDiscountAmount(
+  items: ComputedLine[],
+  billDiscount?: BillDiscount | null,
+): number {
+  if (!billDiscount) return 0;
+  const net = round2(items.reduce((s, i) => s + i.gross - i.discount, 0));
+  const value = Math.max(0, num(billDiscount.value));
+  if (value <= 0 || net <= 0) return 0;
+  if (billDiscount.type === 'percent') {
+    return round2((net * Math.min(100, value)) / 100);
+  }
+  return round2(Math.min(value, net));
+}
+
+/**
+ * Spreads a bill-level discount back over the lines, pro-rata on what each is
+ * worth after its own discount. GST is worked out per line, so money taken off
+ * the bill has to be taken off the lines or the tax would be charged on a sum
+ * nobody paid.
+ */
+function spreadBillDiscount(
+  items: ComputedLine[],
+  billCut: number,
+  pricesIncludeTax: boolean,
+): ComputedLine[] {
+  const net = round2(items.reduce((s, i) => s + i.gross - i.discount, 0));
+  if (billCut <= 0 || net <= 0) return items;
+  const share = Math.min(1, billCut / net);
+
+  return items.map((line) => {
+    if (line.gross <= 0) return line;
+    const lineNet = round2(line.gross - line.discount);
+    const extra = round2(lineNet * share);
+    const discountPct = Math.min(100, ((line.discount + extra) / line.gross) * 100);
+    return computeLine({ ...line, discountPct }, pricesIncludeTax);
+  });
+}
+
+/**
  * Totals a whole bill.
  *
  * `interState` decides how the one pot of GST is split: a sale inside the
@@ -91,11 +136,17 @@ export function computeLine(line: InvoiceDraftLine, pricesIncludeTax: boolean): 
  */
 export function computeInvoiceTotals(
   rawItems: InvoiceDraftLine[] = [],
-  options: { pricesIncludeTax?: boolean; interState?: boolean } = {},
+  options: {
+    pricesIncludeTax?: boolean;
+    interState?: boolean;
+    billDiscount?: BillDiscount | null;
+  } = {},
 ): InvoiceTotals {
-  const { pricesIncludeTax = true, interState = false } = options;
+  const { pricesIncludeTax = true, interState = false, billDiscount = null } = options;
 
-  const items = rawItems.map((line) => computeLine(line, pricesIncludeTax));
+  const lines = rawItems.map((line) => computeLine(line, pricesIncludeTax));
+  const billDiscountTotal = billDiscountAmount(lines, billDiscount);
+  const items = spreadBillDiscount(lines, billDiscountTotal, pricesIncludeTax);
 
   const subtotal = round2(items.reduce((s, i) => s + i.gross, 0));
   const discountTotal = round2(items.reduce((s, i) => s + i.discount, 0));
@@ -113,6 +164,7 @@ export function computeInvoiceTotals(
   return {
     items,
     subtotal,
+    billDiscountTotal,
     discountTotal,
     taxableTotal,
     gstTotal,

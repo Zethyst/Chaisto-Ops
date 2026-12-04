@@ -107,30 +107,97 @@ describe('isInterState', () => {
 });
 
 describe('settlePayment', () => {
-  it('marks a fully paid bill paid and leaves no credit', () => {
+  it('marks a fully paid bill paid', () => {
     const s = settlePayment({ cash: 500, upi: 370 }, 870);
     expect(s.status).toBe('paid');
-    expect(s.balanceDue).toBe(0);
-    expect(s.payment.credit).toBe(0);
+    expect(s.shortfall).toBe(0);
+    expect(s.amountPaid).toBe(870);
   });
 
-  it('treats whatever is unpaid as credit, whatever the staff member typed', () => {
-    const s = settlePayment({ cash: 300, credit: 0 }, 870);
-    expect(s.status).toBe('partial');
-    expect(s.balanceDue).toBe(570);
-    expect(s.payment.credit).toBe(570);
+  it('reports a shortfall rather than quietly booking a debt', () => {
+    // The shop does not sell on credit, so an underpaid bill is a mistake the
+    // caller has to refuse — not a balance to carry.
+    const s = settlePayment({ cash: 300 }, 870);
+    expect(s.shortfall).toBe(570);
   });
 
-  it('marks a bill with nothing collected as credit', () => {
-    const s = settlePayment({}, 870);
-    expect(s.status).toBe('credit');
-    expect(s.payment.credit).toBe(870);
+  it('reports the whole bill as short when nothing was collected', () => {
+    expect(settlePayment({}, 870).shortfall).toBe(870);
   });
 
-  it('does not hand back change as negative credit when the customer overpays', () => {
-    const s = settlePayment({ cash: 1000 }, 870);
-    expect(s.balanceDue).toBe(0);
-    expect(s.status).toBe('paid');
+  it('keeps change out of the takings when the customer overpays', () => {
+    // A 500 note against a 420 bill is 80 of change, not 80 of revenue.
+    const s = settlePayment({ cash: 500 }, 420);
+    expect(s.amountPaid).toBe(420);
+    expect(s.payment.cash).toBe(420);
+    expect(s.shortfall).toBe(0);
+  });
+
+  it('takes the change out of cash before the cashless parts', () => {
+    // Change comes out of the drawer, so a card payment is never trimmed while
+    // there is cash on the counter to give back from.
+    const s = settlePayment({ cash: 200, card: 300 }, 420);
+    expect(s.payment.card).toBe(300);
+    expect(s.payment.cash).toBe(120);
+    expect(s.amountPaid).toBe(420);
+  });
+});
+
+describe('bill-level discount', () => {
+  const items = [
+    { qty: 2, rate: 100, gstRate: 18 },
+    { qty: 1, rate: 300, gstRate: 18 },
+  ];
+
+  it('takes a flat amount off the bill', () => {
+    const t = computeInvoiceTotals(items, {
+      pricesIncludeTax: true,
+      billDiscount: { type: 'amount', value: 50 },
+    });
+    expect(t.billDiscountTotal).toBe(50);
+    expect(t.discountTotal).toBe(50);
+    // 500 gross less 50 is 450, rounded to the rupee
+    expect(t.grandTotal).toBe(450);
+  });
+
+  it('takes a percentage off the bill', () => {
+    const t = computeInvoiceTotals(items, {
+      pricesIncludeTax: true,
+      billDiscount: { type: 'percent', value: 10 },
+    });
+    expect(t.billDiscountTotal).toBe(50);
+    expect(t.grandTotal).toBe(450);
+  });
+
+  it('spreads the discount across lines so the GST still adds up', () => {
+    const t = computeInvoiceTotals(items, {
+      pricesIncludeTax: true,
+      billDiscount: { type: 'amount', value: 50 },
+    });
+    const lineSum = t.items.reduce((sum, i) => sum + i.lineTotal, 0);
+    expect(Math.round(lineSum)).toBe(t.grandTotal);
+    // Pro-rata: the 200 line gives up 20, the 300 line gives up 30
+    expect(t.items[0].discount).toBe(20);
+    expect(t.items[1].discount).toBe(30);
+  });
+
+  it('stacks on top of a discount already given on a line', () => {
+    const t = computeInvoiceTotals(
+      [{ qty: 1, rate: 200, gstRate: 18, discountPct: 10 }],
+      { pricesIncludeTax: true, billDiscount: { type: 'amount', value: 20 } },
+    );
+    // 20 off the line, then 20 off the bill, leaves 160
+    expect(t.discountTotal).toBe(40);
+    expect(t.grandTotal).toBe(160);
+  });
+
+  it('never discounts a bill below nothing', () => {
+    const t = computeInvoiceTotals(items, {
+      pricesIncludeTax: true,
+      billDiscount: { type: 'amount', value: 9999 },
+    });
+    expect(t.grandTotal).toBe(0);
+    expect(t.billDiscountTotal).toBe(500);
   });
 });
 

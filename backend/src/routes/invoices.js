@@ -112,6 +112,9 @@ router.post('/', authenticate, [
   body('customer.gstin').optional().isString().trim().isLength({ max: 20 }),
   body('notes').optional().isString().trim().isLength({ max: 300 }),
   body('date').optional().matches(/^\d{4}-\d{2}-\d{2}$/),
+  body('paymentMode').optional().isIn(['cash', 'upi', 'card', 'split']),
+  body('billDiscount.type').optional().isIn(['amount', 'percent']),
+  body('billDiscount.value').optional().isFloat({ min: 0, max: 1000000 }),
 ], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
@@ -135,8 +138,20 @@ router.post('/', authenticate, [
 
     // Totals are never taken from the client — the phone computes the same
     // figures only so the staff member can see the bill before saving.
-    const totals = computeInvoiceTotals(req.body.items, { pricesIncludeTax, interState });
+    const totals = computeInvoiceTotals(req.body.items, {
+      pricesIncludeTax,
+      interState,
+      billDiscount: req.body.billDiscount,
+    });
     const settled = settlePayment(req.body.payment, totals.grandTotal);
+
+    // No udhaar: a bill that is not covered is a mistake at the counter, not a
+    // debt to file. Refusing it here is what stops one being created at all.
+    if (settled.shortfall > 0) {
+      return res.status(400).json({
+        error: `₹${settled.shortfall.toFixed(2)} short of the bill total. Collect the full amount to save it.`,
+      });
+    }
 
     const fy = financialYear(date);
     const seq = await InvoiceCounter.next(shopId, fy);
@@ -152,6 +167,8 @@ router.post('/', authenticate, [
       pricesIncludeTax,
       interState,
       subtotal: totals.subtotal,
+      billDiscount: req.body.billDiscount || undefined,
+      billDiscountTotal: totals.billDiscountTotal,
       discountTotal: totals.discountTotal,
       taxableTotal: totals.taxableTotal,
       cgst: totals.cgst,
@@ -162,7 +179,6 @@ router.post('/', authenticate, [
       paymentMode: req.body.paymentMode || 'cash',
       payment: settled.payment,
       amountPaid: settled.amountPaid,
-      balanceDue: settled.balanceDue,
       status: settled.status,
       notes: req.body.notes || '',
     });
@@ -246,7 +262,6 @@ router.get('/summary', authenticate, async (req, res) => {
           cash: { $sum: '$payment.cash' },
           upi: { $sum: '$payment.upi' },
           card: { $sum: '$payment.card' },
-          credit: { $sum: '$payment.credit' },
         },
       },
     ]);
@@ -277,7 +292,6 @@ router.get('/summary', authenticate, async (req, res) => {
         cash: round2(totals?.cash || 0),
         upi: round2(totals?.upi || 0),
         card: round2(totals?.card || 0),
-        credit: round2(totals?.credit || 0),
       },
       topProducts,
     });
@@ -316,7 +330,6 @@ router.get('/analytics', authenticate, async (req, res) => {
           totalCash: { $sum: '$payment.cash' },
           totalUPI: { $sum: '$payment.upi' },
           totalCard: { $sum: '$payment.card' },
-          creditGiven: { $sum: '$payment.credit' },
         },
       },
     ]);
@@ -349,22 +362,9 @@ router.get('/analytics', authenticate, async (req, res) => {
       { $project: { _id: 0, sku: '$_id', name: 1, qty: 1, revenue: 1 } },
     ]);
 
-    // Outstanding udhaar is a balance, not a flow: a debt from six weeks ago is
-    // still owed today. Summing it inside the windowed aggregation meant an old
-    // debt silently dropped off the dashboard the moment its bill aged past 7 or
-    // 30 days, while the customer still owed the money. creditGiven stays
-    // windowed — credit *extended* during a period really is a flow.
-    const outstandingMatch = { status: { $ne: 'cancelled' }, balanceDue: { $gt: 0 } };
-    if (shopId) outstandingMatch.shopId = new mongoose.Types.ObjectId(shopId);
-    const [outstanding] = await Invoice.aggregate([
-      { $match: outstandingMatch },
-      { $group: { _id: null, creditOutstanding: { $sum: '$balanceDue' }, billsOwing: { $sum: 1 } } },
-    ]);
-
     const base = summary || {
       invoiceCount: 0, totalRevenue: 0, taxableTotal: 0, gstCollected: 0,
       discountTotal: 0, totalCash: 0, totalUPI: 0, totalCard: 0,
-      creditGiven: 0,
     };
 
     res.json({
@@ -372,9 +372,7 @@ router.get('/analytics', authenticate, async (req, res) => {
         ...base,
         totalRevenue: round2(base.totalRevenue),
         gstCollected: round2(base.gstCollected),
-        creditOutstanding: round2(outstanding?.creditOutstanding || 0),
-          /** How many bills that balance is spread across. */
-          billsOwing: outstanding?.billsOwing || 0,
+        discountTotal: round2(base.discountTotal),
         avgInvoiceValue: base.invoiceCount ? round2(base.totalRevenue / base.invoiceCount) : 0,
         /** Days that actually saw a bill — the divisor for a daily average. */
         tradingDays: daily.length,
@@ -455,44 +453,6 @@ router.get('/:id', authenticate, async (req, res) => {
   } catch (err) {
     console.error('[invoices] GET /:id failed', err.message);
     res.status(500).json({ error: 'Could not fetch the invoice' });
-  }
-});
-
-// ─── POST /v1/invoices/:id/settle — a credit customer pays up ────────────────
-router.post('/:id/settle', authenticate, [
-  body('amount').isFloat({ gt: 0 }),
-  body('mode').isIn(['cash', 'upi', 'card']),
-], async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
-
-  try {
-    const invoice = await Invoice.findById(req.params.id);
-    if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
-    if (invoice.status === 'cancelled') {
-      return res.status(400).json({ error: 'That invoice was cancelled' });
-    }
-    if (invoice.balanceDue <= 0) {
-      return res.status(400).json({ error: 'Nothing is outstanding on that invoice' });
-    }
-
-    const { mode } = req.body;
-    // Never credit more than is owed — the overpayment is change, not a balance.
-    const amount = Math.min(round2(req.body.amount), invoice.balanceDue);
-    invoice.payment[mode] = round2((invoice.payment[mode] || 0) + amount);
-
-    const settled = settlePayment(invoice.payment, invoice.grandTotal);
-    invoice.payment = settled.payment;
-    invoice.amountPaid = settled.amountPaid;
-    invoice.balanceDue = settled.balanceDue;
-    invoice.status = settled.status;
-    await invoice.save();
-
-
-    res.json(withPrintUrl(req, invoice));
-  } catch (err) {
-    console.error('[invoices] settle failed', err);
-    res.status(500).json({ error: 'Could not record the payment' });
   }
 });
 

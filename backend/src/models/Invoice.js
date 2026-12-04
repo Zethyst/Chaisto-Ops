@@ -49,6 +49,16 @@ const invoiceSchema = new mongoose.Schema({
   interState: { type: Boolean, default: false },
 
   subtotal: { type: Number, default: 0 },
+  /**
+   * A discount given on the whole bill, as the staff member entered it. The
+   * money itself is already spread across the lines (see `spreadBillDiscount`)
+   * so the GST is right — this is kept only so the bill can say what was done.
+   */
+  billDiscount: {
+    type: { type: String, enum: ['amount', 'percent'] },
+    value: { type: Number, default: 0, min: 0 },
+  },
+  billDiscountTotal: { type: Number, default: 0 },
   discountTotal: { type: Number, default: 0 },
   taxableTotal: { type: Number, default: 0 },
   cgst: { type: Number, default: 0 },
@@ -57,19 +67,23 @@ const invoiceSchema = new mongoose.Schema({
   roundOff: { type: Number, default: 0 },
   grandTotal: { type: Number, default: 0 },
 
-  paymentMode: { type: String, enum: ['cash', 'upi', 'card', 'credit', 'split'], default: 'cash' },
+  paymentMode: { type: String, enum: ['cash', 'upi', 'card', 'split'], default: 'cash' },
   payment: {
     cash: { type: Number, default: 0, min: 0 },
     upi: { type: Number, default: 0, min: 0 },
     card: { type: Number, default: 0, min: 0 },
-    credit: { type: Number, default: 0, min: 0 },
   },
   amountPaid: { type: Number, default: 0 },
-  balanceDue: { type: Number, default: 0 },
 
+  /**
+   * The shop sells for payment on the spot, so a saved bill is always settled.
+   * `partial` and `credit` were the udhaar statuses and are gone; invoices
+   * raised before that still carry them in the database and read back fine,
+   * but nothing writes them again.
+   */
   status: {
     type: String,
-    enum: ['paid', 'partial', 'credit', 'cancelled'],
+    enum: ['paid', 'cancelled'],
     default: 'paid',
   },
   notes: { type: String, default: '' },

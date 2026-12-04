@@ -12,6 +12,7 @@ import { PayrollSummary } from '../types';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, SHADOWS } from '../constants';
 import { inr } from '../utils/invoiceTotals';
 import { apiErrorMessage } from '../utils/apiError';
+import { haptics } from '../utils/haptics';
 import MonthNavigator, { currentMonth, useMonthLabel } from '../components/MonthNavigator';
 
 /**
@@ -63,7 +64,7 @@ export default function PayrollScreen({ navigation }: any) {
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={() => { setRefreshing(true); load(); }}
+          onRefresh={() => { haptics.light(); setRefreshing(true); load(); }}
           tintColor={COLORS.primaryLight}
         />
       }
@@ -79,7 +80,7 @@ export default function PayrollScreen({ navigation }: any) {
       </View>
 
       {payroll.length === 0 ? (
-        <TouchableOpacity onPress={() => navigation.navigate('Employees')}>
+        <TouchableOpacity onPress={() => { haptics.light(); navigation.navigate('Employees'); }}>
           <Text style={s.empty}>
             {error || 'Nobody on the register yet — tap to add your employees.'}
           </Text>
@@ -128,7 +129,10 @@ export default function PayrollScreen({ navigation }: any) {
         ))
       )}
 
-      <TouchableOpacity style={s.linkBtn} onPress={() => navigation.navigate('Attendance')}>
+      <TouchableOpacity
+        style={s.linkBtn}
+        onPress={() => { haptics.light(); navigation.navigate('Attendance'); }}
+      >
         <Text style={s.linkBtnText}>{t('openAttendance')}</Text>
       </TouchableOpacity>
     </ScrollView>

@@ -54,7 +54,7 @@ export default function NotificationsScreen() {
 
   useEffect(() => { load(); }, [load]);
 
-  const onRefresh = () => { setRefreshing(true); load(); };
+  const onRefresh = () => { haptics.light(); setRefreshing(true); load(); };
 
   const handleMarkRead = async (notif: Notification) => {
     if (notif.read) return;
