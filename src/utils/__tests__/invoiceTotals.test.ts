@@ -1,4 +1,4 @@
-import { computeInvoiceTotals, billDiscountAmount } from '../invoiceTotals';
+import { computeInvoiceTotals, billDiscountAmount, splitUncollected } from '../invoiceTotals';
 import { InvoiceDraftLine } from '../../types';
 
 // The server is authoritative and recomputes everything on save. These tests
@@ -120,5 +120,41 @@ describe('agreeing with the server', () => {
     expect(mine.cgst).toBe(theirs.cgst);
     expect(mine.sgst).toBe(theirs.sgst);
     expect(mine.igst).toBe(theirs.igst);
+  });
+});
+
+/**
+ * Udhaar — goods out of the door against a promise.
+ *
+ * The counter and the server have to agree on when an uncollected figure is a
+ * debt and when it is a typo, because the server refuses the bill on its own
+ * reading. This is the client's half of that rule.
+ */
+describe('splitUncollected', () => {
+  it('carries the gap as a balance when udhaar was asked for', () => {
+    expect(splitUncollected(870, 300, true)).toEqual({ balanceDue: 570, shortfall: 0 });
+  });
+
+  it('calls the same gap a shortfall when it was not', () => {
+    expect(splitUncollected(870, 300, false)).toEqual({ balanceDue: 0, shortfall: 570 });
+  });
+
+  it('treats a bill nothing was paid on as wholly on udhaar', () => {
+    expect(splitUncollected(870, 0, true)).toEqual({ balanceDue: 870, shortfall: 0 });
+  });
+
+  it('leaves nothing owing on a bill paid in full', () => {
+    expect(splitUncollected(870, 870, true)).toEqual({ balanceDue: 0, shortfall: 0 });
+  });
+
+  it('never books change as a debt', () => {
+    // a 500 note against a 420 bill
+    expect(splitUncollected(420, 500, true)).toEqual({ balanceDue: 0, shortfall: 0 });
+    expect(splitUncollected(420, 500, false)).toEqual({ balanceDue: 0, shortfall: 0 });
+  });
+
+  it('rounds to paise rather than carrying a floating-point tail', () => {
+    const { balanceDue } = splitUncollected(100.1, 33.37, true);
+    expect(balanceDue).toBe(66.73);
   });
 });

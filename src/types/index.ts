@@ -140,7 +140,7 @@ export interface InventoryItem {
 
 // ----------------------------------------------------------------- invoices
 
-export type PaymentMode = 'cash' | 'upi' | 'card' | 'split';
+export type PaymentMode = 'cash' | 'upi' | 'card' | 'credit' | 'split';
 
 /** A discount taken off the whole bill rather than one line. */
 export interface BillDiscount {
@@ -177,6 +177,8 @@ export interface InvoicePaymentSplit {
   cash: number;
   upi: number;
   card: number;
+  /** What went out on udhaar. Always equal to `balanceDue`. */
+  credit: number;
 }
 
 export interface Invoice {
@@ -211,13 +213,11 @@ export interface Invoice {
   paymentMode: PaymentMode;
   payment: InvoicePaymentSplit;
   amountPaid: number;
+  /** Still owed. Non-zero only on a bill the counter put on udhaar. */
+  balanceDue: number;
 
-  /**
-   * The shop sells for payment on the spot, so a saved bill is `paid`.
-   * `partial` and `credit` are the old udhaar statuses: nothing writes them
-   * any more, but bills raised before that still read back carrying one.
-   */
-  status: 'paid' | 'cancelled' | 'partial' | 'credit';
+  /** `credit` when nothing was collected, `partial` when something was. */
+  status: 'paid' | 'partial' | 'credit' | 'cancelled';
   notes?: string;
 
   /** Opens the printable copy without a login, so it can be sent to the customer. */
@@ -252,6 +252,12 @@ export interface AnalyticsSummary {
     totalCash: number;
     totalUPI: number;
     totalCard: number;
+    /** Credit extended inside the window — a flow. */
+    creditGiven: number;
+    /** Everything still owed, whenever it was billed — a balance, not a flow. */
+    creditOutstanding: number;
+    /** How many bills that balance is spread across. */
+    billsOwing: number;
     avgInvoiceValue: number;
     /** Days that actually saw a bill — the divisor for a daily average. */
     tradingDays: number;

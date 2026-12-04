@@ -15,6 +15,11 @@ export interface CreateInvoiceInput {
   payment: Partial<InvoicePaymentSplit>;
   /** A discount on the whole bill. The server spreads it over the lines. */
   billDiscount?: BillDiscount;
+  /**
+   * Books whatever is unpaid as udhaar. Without it the server refuses a bill
+   * that is short, so a mistyped figure can never become a debt by itself.
+   */
+  onUdhaar?: boolean;
   notes?: string;
 }
 
@@ -24,7 +29,7 @@ export interface InvoiceSummary {
   taxableTotal: number;
   gstTotal: number;
   discountTotal: number;
-  payments: { cash: number; upi: number; card: number };
+  payments: { cash: number; upi: number; card: number; credit: number };
   topProducts: { sku: string; name: string; qty: number; revenue: number }[];
 }
 
@@ -69,6 +74,12 @@ export const invoiceService = {
 
   async getById(invoiceId: string): Promise<Invoice> {
     const { data } = await api.get(`/invoices/${invoiceId}`);
+    return data;
+  },
+
+  /** Records a payment against a bill that went out on udhaar. */
+  async settle(invoiceId: string, amount: number, mode: 'cash' | 'upi' | 'card'): Promise<Invoice> {
+    const { data } = await api.post(`/invoices/${invoiceId}/settle`, { amount, mode });
     return data;
   },
 

@@ -142,6 +142,14 @@ export default function AnalyticsScreen() {
           sub="before GST"
           color={COLORS.medium}
         />
+        {/* Outstanding is a balance, so unlike every other figure here it does
+            not move with the period picker — an old debt is still owed today. */}
+        <KpiCard
+          label={t('udhaarDue')} icon="📒"
+          value={`₹${Math.round(data?.summary.creditOutstanding ?? 0).toLocaleString('en-IN')}`}
+          sub={`${data?.summary.billsOwing ?? 0} bills`}
+          color={COLORS.danger}
+        />
       </View>
 
       {/* Billed Chart */}
@@ -182,6 +190,7 @@ export default function AnalyticsScreen() {
           <PayBar label="UPI" amount={data?.summary.totalUPI ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.info} />
           <PayBar label={t('payCash')} amount={data?.summary.totalCash ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.warning} />
           <PayBar label={t('payCard')} amount={data?.summary.totalCard ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.success} />
+          <PayBar label={t('udhaar')} amount={data?.summary.creditGiven ?? 0} total={data?.summary.totalRevenue ?? 1} color={COLORS.danger} />
         </View>
       </View>
 

@@ -15,18 +15,19 @@ import { todayISO } from '../utils/date';
 import { apiErrorMessage } from '../utils/apiError';
 import { haptics } from '../utils/haptics';
 
-type Range = 'today' | 'month';
+type Range = 'today' | 'month' | 'due';
 
 // `partial` and `credit` are only ever read, never written: the shop stopped
 // selling on credit, but bills raised before that still carry the status.
 const STATUS_STYLE: Record<Invoice['status'], { label: string; bg: string; fg: string }> = {
   paid: { label: 'Paid', bg: COLORS.successBg, fg: COLORS.success },
   partial: { label: 'Part paid', bg: COLORS.warningBg, fg: COLORS.warning },
-  credit: { label: 'Unpaid', bg: COLORS.infoBg, fg: COLORS.info },
+  credit: { label: 'Udhaar', bg: COLORS.infoBg, fg: COLORS.info },
   cancelled: { label: 'Cancelled', bg: COLORS.dangerBg, fg: COLORS.danger },
 };
 
 function InvoiceRow({ invoice, onPress }: { invoice: Invoice; onPress: () => void }) {
+  const { t } = useLanguage();
   const badge = STATUS_STYLE[invoice.status] ?? STATUS_STYLE.paid;
   const cancelled = invoice.status === 'cancelled';
   return (
@@ -47,6 +48,9 @@ function InvoiceRow({ invoice, onPress }: { invoice: Invoice; onPress: () => voi
         <View style={[s.badge, { backgroundColor: badge.bg }]}>
           <Text style={[s.badgeText, { color: badge.fg }]}>{badge.label}</Text>
         </View>
+        {invoice.balanceDue > 0 && !cancelled && (
+          <Text style={s.rowDue}>₹{inr(invoice.balanceDue)} {t('stillDue')}</Text>
+        )}
       </View>
     </TouchableOpacity>
   );
@@ -79,7 +83,11 @@ export default function InvoiceListScreen({ navigation }: any) {
         ...query,
         ...(search.trim() ? { q: search.trim() } : {}),
       });
-      setInvoices(rows);
+      // The window query cannot express "still owed", so the filtering is done
+       // here on the widest set the server will hand back.
+      setInvoices(range === 'due'
+        ? rows.filter((i) => i.balanceDue > 0 && i.status !== 'cancelled')
+        : rows);
     } catch (err) {
       setError(apiErrorMessage(err, 'Could not load the bills.'));
     } finally {
@@ -103,6 +111,7 @@ export default function InvoiceListScreen({ navigation }: any) {
       count: live.length,
       billed: live.reduce((sum, i) => sum + i.grandTotal, 0),
       discount: live.reduce((sum, i) => sum + (i.discountTotal || 0), 0),
+      due: live.reduce((sum, i) => sum + (i.balanceDue || 0), 0),
     };
   }, [invoices]);
 
@@ -132,10 +141,17 @@ export default function InvoiceListScreen({ navigation }: any) {
           </Text>
           <Text style={s.summaryLabel}>{t('discountsGiven')}</Text>
         </View>
+        <View style={s.summaryDivider} />
+        <View style={s.summaryCell}>
+          <Text style={[s.summaryValue, totals.due > 0 && { color: COLORS.warning }]}>
+            ₹{inr(totals.due)}
+          </Text>
+          <Text style={s.summaryLabel}>{t('outstanding')}</Text>
+        </View>
       </View>
 
       <View style={s.tabs}>
-        {([['today', 'Today'], ['month', 'This month']] as [Range, string][])
+        {([['today', 'Today'], ['month', 'This month'], ['due', t('udhaar')]] as [Range, string][])
           .map(([key, label]) => (
             <TouchableOpacity
               key={key}
@@ -183,7 +199,8 @@ export default function InvoiceListScreen({ navigation }: any) {
             <Text style={s.empty}>
               {error
                 || (search ? `No bill matches "${search}"`
-                  : 'No bills yet for this period.')}
+                  : range === 'due' ? t('nothingOutstanding')
+                    : 'No bills yet for this period.')}
             </Text>
           }
         />
@@ -225,6 +242,7 @@ const s = StyleSheet.create({
   summaryCell: { flex: 1, alignItems: 'center' },
   summaryDivider: { width: 1, height: 28, backgroundColor: COLORS.borderLight },
   summaryValue: { fontSize: FONT_SIZE.lg, fontWeight: '800', color: COLORS.black },
+  rowDue: { fontSize: FONT_SIZE.xs, color: COLORS.warning, fontWeight: '700' },
   summaryLabel: { fontSize: FONT_SIZE.xs, color: COLORS.muted, marginTop: 2 },
 
   tabs: { flexDirection: 'row', gap: SPACING.sm, paddingHorizontal: SPACING.lg, marginTop: SPACING.md },

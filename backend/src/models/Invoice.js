@@ -67,23 +67,25 @@ const invoiceSchema = new mongoose.Schema({
   roundOff: { type: Number, default: 0 },
   grandTotal: { type: Number, default: 0 },
 
-  paymentMode: { type: String, enum: ['cash', 'upi', 'card', 'split'], default: 'cash' },
+  paymentMode: { type: String, enum: ['cash', 'upi', 'card', 'credit', 'split'], default: 'cash' },
   payment: {
     cash: { type: Number, default: 0, min: 0 },
     upi: { type: Number, default: 0, min: 0 },
     card: { type: Number, default: 0, min: 0 },
+    /** What the customer took away on udhaar. Mirrors `balanceDue` exactly. */
+    credit: { type: Number, default: 0, min: 0 },
   },
   amountPaid: { type: Number, default: 0 },
-
   /**
-   * The shop sells for payment on the spot, so a saved bill is always settled.
-   * `partial` and `credit` were the udhaar statuses and are gone; invoices
-   * raised before that still carry them in the database and read back fine,
-   * but nothing writes them again.
+   * Still owed on this bill. Only a sale the counter deliberately put on
+   * udhaar can carry one — a split that merely falls short is refused — so a
+   * balance here always means somebody chose to extend credit.
    */
+  balanceDue: { type: Number, default: 0 },
+
   status: {
     type: String,
-    enum: ['paid', 'cancelled'],
+    enum: ['paid', 'partial', 'credit', 'cancelled'],
     default: 'paid',
   },
   notes: { type: String, default: '' },

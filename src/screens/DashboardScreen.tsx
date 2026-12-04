@@ -254,6 +254,17 @@ export default function DashboardScreen({ navigation }: any) {
               icon="🧮"
               color={COLORS.info}
             />
+            {/* A balance, not a flow: this is everything still owed, whenever
+                it was billed, so it does not move with the date window. */}
+            {(summary?.creditOutstanding ?? 0) > 0 && (
+              <KpiCard
+                label={t('udhaarDue')}
+                value={`₹${inr(summary?.creditOutstanding ?? 0)}`}
+                sub={`${summary?.billsOwing ?? 0} bills`}
+                icon="📒"
+                color={COLORS.danger}
+              />
+            )}
           </View>
 
           {/* AI cards */}
@@ -349,6 +360,9 @@ export default function DashboardScreen({ navigation }: any) {
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
                       <Text style={styles.billAmount}>₹{inr(invoice.grandTotal)}</Text>
+                      {invoice.balanceDue > 0 && (
+                        <Text style={styles.billDue}>₹{inr(invoice.balanceDue)} {t('stillDue')}</Text>
+                      )}
                     </View>
                   </TouchableOpacity>
                 ))}
@@ -511,6 +525,7 @@ const styles = StyleSheet.create({
   billNo: { fontSize: FONT_SIZE.xs, color: COLORS.muted },
   billCustomer: { fontSize: FONT_SIZE.md, color: COLORS.black, fontWeight: '600' },
   billAmount: { fontSize: FONT_SIZE.md, fontWeight: '800', color: COLORS.black },
+  billDue: { fontSize: FONT_SIZE.xs, color: COLORS.warning, fontWeight: '700' },
   rank: { fontSize: FONT_SIZE.md, fontWeight: '800', color: COLORS.muted, width: 28 },
 
   actionGrid: {

@@ -45,6 +45,17 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
 
+  const [settleOpen, setSettleOpen] = useState(false);
+  const [settleAmount, setSettleAmount] = useState('');
+  const [settleMode, setSettleMode] = useState<'cash' | 'upi' | 'card'>('cash');
+  /**
+   * Shown inside the sheet rather than raised as an alert. On iOS a React
+   * Native alert asked for from inside a screen's own Modal never appears —
+   * both resolve to the same presenting controller — so a message put here is
+   * the only one the staff member would actually read.
+   */
+  const [settleError, setSettleError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     try {
       setInvoice(await invoiceService.getById(invoiceId));
@@ -71,6 +82,29 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
     }
   };
 
+
+  const handleSettle = async () => {
+    if (!invoice) return;
+    const amount = Number(settleAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      haptics.error();
+      setSettleError('How much did the customer pay?');
+      return;
+    }
+    setBusy(true);
+    setSettleError(null);
+    try {
+      setInvoice(await invoiceService.settle(invoiceId, amount, settleMode));
+      haptics.success();
+      setSettleOpen(false);
+      setSettleAmount('');
+    } catch (err) {
+      haptics.error();
+      setSettleError(apiErrorMessage(err, 'Nothing was recorded. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleCancel = async () => {
     if (cancelReason.trim().length < 3) {
@@ -193,20 +227,23 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
           )}
           <View style={s.grandDivider} />
           <Row label={t('totalPay')} value={`₹${inr(invoice.grandTotal)}`} strong />
+          {invoice.balanceDue > 0 && (
+            <Row label={t('balanceDue')} value={`₹${inr(invoice.balanceDue)}`} danger />
+          )}
         </View>
 
         <View style={s.card}>
           <Text style={s.cardHeading}>{t('payment')}</Text>
-          {(['cash', 'upi', 'card'] as const)
+          {(['cash', 'upi', 'card', 'credit'] as const)
             .filter((mode) => (invoice.payment?.[mode] || 0) > 0)
             .map((mode) => (
               <Row
                 key={mode}
-                label={mode.toUpperCase()}
+                label={mode === 'credit' ? t('udhaar') : mode.toUpperCase()}
                 value={`₹${inr(invoice.payment[mode], 2)}`}
               />
             ))}
-          {invoice.amountPaid === 0 && (
+          {invoice.amountPaid === 0 && invoice.balanceDue === 0 && (
             <Text style={s.customerMeta}>{t('nothingRecorded')}</Text>
           )}
         </View>
@@ -228,12 +265,67 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
           <Text style={s.secondaryBtnText}>{t('sendToCustomer')}</Text>
         </TouchableOpacity>
 
+        {invoice.balanceDue > 0 && !cancelled && (
+          <TouchableOpacity
+            style={s.secondaryBtn}
+            onPress={() => { haptics.medium(); setSettleError(null); setSettleOpen(true); }}
+          >
+            <Text style={s.secondaryBtnText}>{t('recordAPayment')}</Text>
+          </TouchableOpacity>
+        )}
+
         {!cancelled && (
           <TouchableOpacity style={s.dangerBtn} onPress={() => { haptics.medium(); setCancelOpen(true); }}>
             <Text style={s.dangerBtnText}>{t('cancelThisBill')}</Text>
           </TouchableOpacity>
         )}
       </ScrollView>
+
+      {/* ── Record a payment against udhaar ──────────────────────── */}
+      <Modal visible={settleOpen} transparent animationType="slide" onRequestClose={() => setSettleOpen(false)}>
+        <View style={s.backdrop}>
+          <View style={[s.sheet, { paddingBottom: insets.bottom + SPACING.lg }]}>
+            <Text style={s.sheetTitle}>{t('recordAPayment')}</Text>
+            <Text style={s.sheetText}>
+              ₹{inr(invoice.balanceDue)} is outstanding on this bill.
+            </Text>
+            <BufferedTextInput
+              style={s.input}
+              placeholder={t('amountReceived')}
+              placeholderTextColor={COLORS.muted}
+              keyboardType="numeric"
+              value={settleAmount}
+              onChangeText={(v) => { setSettleAmount(v); setSettleError(null); }}
+            />
+            <View style={s.modeRow}>
+              {(['cash', 'upi', 'card'] as const).map((mode) => (
+                <TouchableOpacity
+                  key={mode}
+                  style={[s.modeChip, settleMode === mode && s.modeChipActive]}
+                  onPress={() => { haptics.selection(); setSettleMode(mode); }}
+                >
+                  <Text style={[s.modeText, settleMode === mode && s.modeTextActive]}>
+                    {mode.toUpperCase()}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            {!!settleError && <Text style={s.sheetError}>{settleError}</Text>}
+            <TouchableOpacity
+              style={[s.primaryBtn, busy && s.btnDisabled]}
+              onPress={handleSettle}
+              disabled={busy}
+            >
+              {busy
+                ? <ActivityIndicator color={COLORS.white} />
+                : <Text style={s.primaryBtnText}>{t('record')}</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity style={s.ghostBtn} onPress={() => { haptics.light(); setSettleOpen(false); }}>
+              <Text style={s.ghostBtnText}>{t('cancel')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* ── Cancel the bill ───────────────────────────────────────────────── */}
       <Modal visible={cancelOpen} transparent animationType="slide" onRequestClose={() => setCancelOpen(false)}>
@@ -359,5 +451,8 @@ const s = StyleSheet.create({
   },
   modeChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
   modeText: { fontSize: FONT_SIZE.sm, fontWeight: '700', color: COLORS.medium },
+  sheetError: {
+    marginTop: SPACING.md, fontSize: FONT_SIZE.sm, color: COLORS.danger, fontWeight: '600',
+  },
   modeTextActive: { color: COLORS.white },
 });

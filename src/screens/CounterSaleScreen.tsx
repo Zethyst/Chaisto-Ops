@@ -15,7 +15,7 @@ import {
 } from '../store/slices/catalogSlice';
 import { PRODUCT_CATEGORIES } from '../constants/defaultProducts';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, SHADOWS } from '../constants';
-import { computeInvoiceTotals, isInterState, inr } from '../utils/invoiceTotals';
+import { computeInvoiceTotals, isInterState, inr, splitUncollected } from '../utils/invoiceTotals';
 import { invoiceService } from '../services/invoiceService';
 import { Invoice, InvoiceDraftLine, PaymentMode, Product } from '../types';
 import { haptics } from '../utils/haptics';
@@ -143,6 +143,14 @@ export default function CounterSaleScreen({ navigation, route }: any) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<Invoice | null>(null);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('cash');
+  /**
+   * Books the uncollected part of a split as udhaar.
+   *
+   * A split that falls short is far more often a mistyped figure than a
+   * deliberate loan, so the shortfall is refused unless this is ticked. Billing
+   * to udhaar outright needs no tick — choosing it says the same thing.
+   */
+  const [splitOnUdhaar, setSplitOnUdhaar] = useState(false);
   const [splitCash, setSplitCash] = useState('');
   const [splitUpi, setSplitUpi] = useState('');
   const [splitCard, setSplitCard] = useState('');
@@ -217,18 +225,24 @@ export default function CounterSaleScreen({ navigation, route }: any) {
 
   const itemCount = draftLines.reduce((n, l) => n + l.qty, 0);
 
-  // The shop does not sell on credit, so the bill has to be covered before it
-  // can be saved. A single-mode sale always is; a split has to be typed up to
-  // the total, and the shortfall is what the save button refuses.
+  // What the customer has actually handed over. A single-mode sale covers the
+  // bill by definition; udhaar collects nothing; a split is whatever was typed.
   const collected = paymentMode === 'split'
     ? (Number(splitCash) || 0) + (Number(splitUpi) || 0) + (Number(splitCard) || 0)
-    : totals.grandTotal;
-  const shortfall = Math.max(0, Math.round((totals.grandTotal - collected) * 100) / 100);
+    : paymentMode === 'credit' ? 0 : totals.grandTotal;
+  const uncollected = Math.max(0, Math.round((totals.grandTotal - collected) * 100) / 100);
+
+  // Udhaar has to be asked for. Billing to udhaar says it; so does ticking it
+  // on a split. Anything else left uncollected is a slip, and `shortfall` is
+  // what the save button refuses over — the same rule the server applies.
+  const onUdhaar = paymentMode === 'credit' || (paymentMode === 'split' && splitOnUdhaar);
+  const { balanceDue, shortfall } = splitUncollected(totals.grandTotal, collected, onUdhaar);
 
   const paymentSplit = () => {
     if (paymentMode === 'split') {
       return { cash: Number(splitCash) || 0, upi: Number(splitUpi) || 0, card: Number(splitCard) || 0 };
     }
+    if (paymentMode === 'credit') return {};
     return { [paymentMode]: totals.grandTotal };
   };
 
@@ -262,6 +276,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
         },
         paymentMode,
         payment: paymentSplit(),
+        onUdhaar,
         billDiscount: cart.billDiscount.value > 0 ? cart.billDiscount : undefined,
         notes: cart.notes.trim(),
       });
@@ -270,6 +285,7 @@ export default function CounterSaleScreen({ navigation, route }: any) {
       setCheckoutOpen(false);
       dispatch(clearCart());
       setPaymentMode('cash');
+      setSplitOnUdhaar(false);
       setSplitCash(''); setSplitUpi(''); setSplitCard('');
     } catch (err) {
       haptics.error();
@@ -327,6 +343,9 @@ export default function CounterSaleScreen({ navigation, route }: any) {
           <Text style={s.doneTitle}>{t('billSaved')}</Text>
           <Text style={s.doneNo}>{saved.invoiceNo}</Text>
           <Text style={s.doneAmount}>₹{inr(saved.grandTotal)}</Text>
+          {saved.balanceDue > 0 && (
+            <Text style={s.doneDue}>₹{inr(saved.balanceDue)} {t('stillDue')}</Text>
+          )}
 
           <TouchableOpacity style={s.primaryBtn} onPress={handlePrint}>
             <Text style={s.primaryBtnText}>{t('printOrPdf')}</Text>
@@ -593,14 +612,14 @@ export default function CounterSaleScreen({ navigation, route }: any) {
 
               <Text style={s.fieldLabel}>{t('payment')}</Text>
               <View style={s.modeRow}>
-                {(['cash', 'upi', 'card', 'split'] as PaymentMode[]).map((mode) => (
+                {(['cash', 'upi', 'card', 'credit', 'split'] as PaymentMode[]).map((mode) => (
                   <TouchableOpacity
                     key={mode}
                     style={[s.modeChip, paymentMode === mode && s.modeChipActive]}
                     onPress={() => { haptics.selection(); setPaymentMode(mode); }}
                   >
                     <Text style={[s.modeText, paymentMode === mode && s.modeTextActive]}>
-                      {mode.toUpperCase()}
+                      {mode === 'credit' ? t('udhaar') : mode.toUpperCase()}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -623,11 +642,34 @@ export default function CounterSaleScreen({ navigation, route }: any) {
                 </View>
               )}
 
+              {/* The tick is what turns an uncovered split into udhaar, so it
+                  only appears once a figure short of the total has been typed
+                  — before that there is nothing to lend. */}
+              {paymentMode === 'split' && collected > 0 && uncollected > 0 && (
+                <TouchableOpacity
+                  style={s.udhaarToggle}
+                  onPress={() => { haptics.selection(); setSplitOnUdhaar((v) => !v); }}
+                >
+                  <View style={[s.checkbox, splitOnUdhaar && s.checkboxOn]}>
+                    {splitOnUdhaar && <Text style={s.checkboxTick}>✓</Text>}
+                  </View>
+                  <Text style={s.udhaarToggleText}>{t('putRestOnUdhaar')}</Text>
+                </TouchableOpacity>
+              )}
+
               {/* A split opens with the three boxes empty, which is not yet a
                   shortfall — nothing has been typed. Say what to do until a
                   figure is entered, and only then what is still missing. */}
               {paymentMode === 'split' && collected === 0 && (
                 <Text style={s.hintNote}>{t('splitHint')}</Text>
+              )}
+              {paymentMode === 'credit' && (
+                <Text style={s.dueNote}>{t('wholeBillUdhaar')}</Text>
+              )}
+              {paymentMode === 'split' && collected > 0 && balanceDue > 0 && (
+                <Text style={s.dueNote}>
+                  ₹{inr(balanceDue)} {t('goesOnUdhaar')}
+                </Text>
               )}
               {paymentMode === 'split' && collected > 0 && shortfall > 0 && (
                 <Text style={s.dueNote}>
@@ -837,6 +879,16 @@ const s = StyleSheet.create({
   dueNote: {
     marginTop: SPACING.sm, fontSize: FONT_SIZE.sm, color: COLORS.warning, fontWeight: '600',
   },
+  udhaarToggle: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, marginTop: SPACING.md,
+  },
+  checkbox: {
+    width: 22, height: 22, borderRadius: BORDER_RADIUS.sm, borderWidth: 1.5,
+    borderColor: COLORS.border, alignItems: 'center', justifyContent: 'center',
+  },
+  checkboxOn: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  checkboxTick: { color: COLORS.white, fontSize: FONT_SIZE.sm, fontWeight: '800' },
+  udhaarToggleText: { fontSize: FONT_SIZE.sm, color: COLORS.medium, fontWeight: '600' },
 
   primaryBtn: {
     backgroundColor: COLORS.primary, borderRadius: BORDER_RADIUS.md,
@@ -868,5 +920,9 @@ const s = StyleSheet.create({
   doneAmount: {
     fontSize: FONT_SIZE.display, fontWeight: '800', color: COLORS.black,
     textAlign: 'center', marginTop: SPACING.sm,
+  },
+  doneDue: {
+    fontSize: FONT_SIZE.md, color: COLORS.warning, fontWeight: '700',
+    textAlign: 'center', marginTop: 4,
   },
 });

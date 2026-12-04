@@ -93,8 +93,8 @@ function taxBreakdown(invoice) {
   return [...bySlab.values()].sort((a, b) => a.rate - b.rate);
 }
 
-// `partial` and `credit` were the udhaar statuses. The shop no longer sells on
-// credit, but bills raised before that still carry them, so they keep a label.
+// A bill the counter put on udhaar is `credit` when nothing was collected and
+// `partial` when something was.
 const STATUS_LABEL = {
   paid: 'PAID',
   partial: 'PART PAID',
@@ -152,6 +152,7 @@ function paymentRows(invoice) {
     ['Cash', p.cash],
     ['UPI', p.upi],
     ['Card', p.card],
+    ['Credit (Udhaar)', p.credit],
   ].filter(([, amount]) => Number(amount) > 0);
   if (!rows.length) return '<div class="pay-line"><span>—</span></div>';
   return rows.map(([label, amount]) =>
@@ -410,6 +411,8 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
         ${Number(invoice.roundOff) !== 0
           ? `<div class="total-line"><span>Round off</span><b>${Number(invoice.roundOff) > 0 ? '+' : '−'}₹${inr(Math.abs(invoice.roundOff))}</b></div>` : ''}
         <div class="total-line grand"><span>Total</span><span>₹${inr(invoice.grandTotal)}</span></div>
+        ${Number(invoice.balanceDue) > 0
+          ? `<div class="total-line due"><span>Balance due</span><b>₹${inr(invoice.balanceDue)}</b></div>` : ''}
       </div>
     </div>
 

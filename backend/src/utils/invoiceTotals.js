@@ -161,18 +161,21 @@ function isInterState(customerGstin, shopStateCode) {
 }
 
 /**
- * What was actually collected over the counter.
+ * What was actually collected over the counter, and what went on udhaar.
  *
- * The shop does not sell on credit: a bill is settled in full before it is
- * saved, so anything short of the total is a mistake to report back, never a
- * debt to record. `shortfall` is what the caller refuses the sale over.
+ * Udhaar has to be asked for. The counter either chooses it — `onUdhaar` — or
+ * the bill must be covered in full; a split that merely falls short comes back
+ * as a `shortfall` for the caller to refuse. That distinction is the whole
+ * point: a debt the shop decided to extend is a ledger entry, while a debt
+ * arrived at by mistyping 450 as 45 is a hole in the day's cash that nobody
+ * notices until the customer denies owing anything.
  *
  * Paying over the total is ordinary — a customer hands over a 500 note for a
  * 420 bill — and the difference is change, not takings. It is trimmed off the
  * recorded split, cash first, so what is stored is what the till kept and the
  * day's cash figure stays exact.
  */
-function settlePayment(payment = {}, grandTotal = 0) {
+function settlePayment(payment = {}, grandTotal = 0, { onUdhaar = false } = {}) {
   const tendered = {
     cash: Math.max(0, round2(num(payment.cash))),
     upi: Math.max(0, round2(num(payment.upi))),
@@ -192,12 +195,20 @@ function settlePayment(payment = {}, grandTotal = 0) {
   }
 
   const amountPaid = round2(kept.cash + kept.upi + kept.card);
+  const balanceDue = onUdhaar ? shortfall : 0;
+
+  let status = 'paid';
+  if (balanceDue > 0) status = amountPaid > 0 ? 'partial' : 'credit';
 
   return {
-    payment: kept,
+    // `credit` mirrors the balance rather than being typed in: the two must
+    // agree or the ledger drifts from the bill.
+    payment: { ...kept, credit: balanceDue },
     amountPaid,
-    shortfall,
-    status: 'paid',
+    balanceDue,
+    /** What is uncollected and was NOT asked for — the caller refuses on this. */
+    shortfall: onUdhaar ? 0 : shortfall,
+    status,
   };
 }
 

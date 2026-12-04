@@ -115,10 +115,11 @@ describe('settlePayment', () => {
   });
 
   it('reports a shortfall rather than quietly booking a debt', () => {
-    // The shop does not sell on credit, so an underpaid bill is a mistake the
-    // caller has to refuse — not a balance to carry.
+    // Udhaar nobody asked for is a mistyped figure, so an underpaid bill comes
+    // back for the caller to refuse instead of becoming a balance.
     const s = settlePayment({ cash: 300 }, 870);
     expect(s.shortfall).toBe(570);
+    expect(s.balanceDue).toBe(0);
   });
 
   it('reports the whole bill as short when nothing was collected', () => {
@@ -223,5 +224,75 @@ describe('formatInvoiceNo', () => {
 
   it('falls back to the brand prefix', () => {
     expect(formatInvoiceNo('', '2026-27', 1)).toBe('SRH/2026-27/0001');
+  });
+});
+
+
+/**
+ * Udhaar — goods out of the door against a promise.
+ *
+ * It has to be asked for. The same arithmetic that refuses a bill short by 570
+ * has to accept that 570 as a balance the moment the counter says so, and the
+ * `credit` figure on the split has to agree with it or the ledger drifts away
+ * from the bill it came from.
+ */
+describe('settlePayment on udhaar', () => {
+  it('carries the unpaid part as a balance when udhaar was chosen', () => {
+    const s = settlePayment({ cash: 300 }, 870, { onUdhaar: true });
+    expect(s.balanceDue).toBe(570);
+    expect(s.amountPaid).toBe(300);
+    expect(s.status).toBe('partial');
+    // nothing for the caller to refuse — this debt was deliberate
+    expect(s.shortfall).toBe(0);
+  });
+
+  it('marks a bill nothing was paid on as credit, not partial', () => {
+    const s = settlePayment({}, 870, { onUdhaar: true });
+    expect(s.status).toBe('credit');
+    expect(s.balanceDue).toBe(870);
+    expect(s.amountPaid).toBe(0);
+  });
+
+  it('keeps the credit figure equal to the balance', () => {
+    const s = settlePayment({ upi: 200 }, 870, { onUdhaar: true });
+    expect(s.payment.credit).toBe(s.balanceDue);
+    expect(s.payment.credit).toBe(670);
+  });
+
+  it('marks a bill paid in full paid, even with udhaar offered', () => {
+    const s = settlePayment({ cash: 870 }, 870, { onUdhaar: true });
+    expect(s.status).toBe('paid');
+    expect(s.balanceDue).toBe(0);
+    expect(s.payment.credit).toBe(0);
+  });
+
+  it('still hands back change rather than booking it as a balance', () => {
+    const s = settlePayment({ cash: 500 }, 420, { onUdhaar: true });
+    expect(s.amountPaid).toBe(420);
+    expect(s.payment.cash).toBe(420);
+    expect(s.balanceDue).toBe(0);
+  });
+
+  it('settles a balance down to nothing as the customer pays up', () => {
+    const first = settlePayment({ cash: 300 }, 870, { onUdhaar: true });
+    expect(first.balanceDue).toBe(570);
+    // the customer comes back with the rest: the route adds it to the split and
+    // settles again
+    const paid = settlePayment(
+      { ...first.payment, cash: first.payment.cash + 570 }, 870, { onUdhaar: true },
+    );
+    expect(paid.balanceDue).toBe(0);
+    expect(paid.status).toBe('paid');
+    expect(paid.amountPaid).toBe(870);
+  });
+
+  it('works off the discounted total, so a discount is never owed', () => {
+    const totals = computeInvoiceTotals(
+      [{ qty: 1, rate: 1000, gstRate: 18 }],
+      { pricesIncludeTax: true, billDiscount: { type: 'percent', value: 10 } },
+    );
+    const s = settlePayment({ cash: 400 }, totals.grandTotal, { onUdhaar: true });
+    expect(totals.grandTotal).toBe(900);
+    expect(s.balanceDue).toBe(500);
   });
 });

@@ -189,6 +189,28 @@ export function isInterState(customerGstin?: string, shopStateCode?: string): bo
   return gstin.slice(0, 2) !== shop.slice(0, 2);
 }
 
+/**
+ * Splits what is still uncollected into a debt and a mistake.
+ *
+ * Udhaar is only ever extended on purpose. When the counter has asked for it,
+ * the uncollected part is a `balanceDue` the shop is choosing to carry; when it
+ * has not, the same figure is a `shortfall` — a mistyped amount, which the save
+ * button refuses rather than turning into a debt nobody agreed to. The server
+ * applies the identical rule in `settlePayment`, and refuses the bill on its
+ * own account if the two ever disagree.
+ */
+export function splitUncollected(
+  grandTotal: number,
+  collected: number,
+  onUdhaar: boolean,
+): { balanceDue: number; shortfall: number } {
+  const uncollected = Math.max(0, round2(num(grandTotal) - num(collected)));
+  return {
+    balanceDue: onUdhaar ? uncollected : 0,
+    shortfall: onUdhaar ? 0 : uncollected,
+  };
+}
+
 /** `1,23,456` — Indian digit grouping, which is what a bill here looks like. */
 export function inr(value: number, decimals = 0): string {
   const n = Number(value) || 0;

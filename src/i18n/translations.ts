@@ -168,7 +168,7 @@ export const translations = {
     offRupees: '₹ off',
     discountOnBill: 'Bill discount',
     shortOfTotal: 'Short of the bill total',
-    collectFullAmount: 'Collect the full amount before saving the bill.',
+    collectFullAmount: 'Collect the full amount, or put the rest on udhaar.',
     dismiss: 'Dismiss',
     done: 'Done',
     employees: 'Employees',
@@ -347,7 +347,20 @@ export const translations = {
     notesOptional: 'Notes (optional)',
     tapAddItemHint: 'Tap "+ Add Item" to create inventory',
     tapAddShopHint: 'Tap "+ Add Shop" to create your first location.',
-    splitHint: 'Enter what the customer paid in each way — together they must cover the bill.',
+    splitHint: 'Enter what the customer paid in each way — the rest goes on udhaar if you tick it.',
+
+    // ── Udhaar ─────────────────────────────────────────────────────────
+    udhaar: 'Udhaar',
+    udhaarDue: 'Udhaar Due',
+    outstanding: 'Outstanding',
+    balanceDue: 'Balance due',
+    amountReceived: 'Amount received',
+    recordAPayment: 'Record a payment',
+    putRestOnUdhaar: 'Put the rest on udhaar',
+    wholeBillUdhaar: 'The whole bill goes on udhaar against this customer.',
+    goesOnUdhaar: 'goes on udhaar against this customer.',
+    stillDue: 'still due',
+    nothingOutstanding: 'Nothing is outstanding — every bill is settled.',
   },
 
   hi: {
@@ -517,7 +530,7 @@ export const translations = {
     offRupees: '₹ छूट',
     discountOnBill: 'बिल पर छूट',
     shortOfTotal: 'बिल की रकम से कम',
-    collectFullAmount: 'बिल सेव करने से पहले पूरी रकम लें।',
+    collectFullAmount: 'पूरी रकम लें, या बाकी उधार में डालें।',
     dismiss: 'हटाएँ',
     done: 'हो गया',
     employees: 'कर्मचारी',
@@ -696,7 +709,20 @@ export const translations = {
     notesOptional: 'नोट (ज़रूरी नहीं)',
     tapAddItemHint: 'स्टॉक बनाने के लिए "+ सामान जोड़ें" दबाएँ',
     tapAddShopHint: 'पहली दुकान बनाने के लिए "+ दुकान जोड़ें" दबाएँ।',
-    splitHint: 'ग्राहक ने हर तरीके से जितना दिया वह भरें — कुल मिलाकर पूरा बिल बनना चाहिए।',
+    splitHint: 'ग्राहक ने हर तरीके से जितना दिया वह भरें — टिक करने पर बाकी उधार हो जाएगा।',
+
+    // ── उधार ──────────────────────────────────────────────────────
+    udhaar: 'उधार',
+    udhaarDue: 'उधार बाकी',
+    outstanding: 'बकाया',
+    balanceDue: 'बाकी रकम',
+    amountReceived: 'मिली रकम',
+    recordAPayment: 'भुगतान दर्ज करें',
+    putRestOnUdhaar: 'बाकी उधार में डालें',
+    wholeBillUdhaar: 'पूरा बिल इस ग्राहक के उधार में जागा।',
+    goesOnUdhaar: 'इस ग्राहक के उधार में जागा।',
+    stillDue: 'बाकी',
+    nothingOutstanding: 'कुछ बाकी नहीं — सब बिल चुकता हैं।',
   },
 } as const;
 
