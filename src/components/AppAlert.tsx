@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, Modal, Animated,
-  StyleSheet, Dimensions,
+  StyleSheet, Dimensions, Platform,
 } from 'react-native';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants';
 
@@ -108,6 +108,22 @@ export function AlertProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  /**
+   * A button's action waits for the modal to be properly gone.
+   *
+   * On iOS a native view controller — an image picker, a share sheet — cannot
+   * be presented while this one is still being dismissed. UIKit drops the
+   * presentation and leaves a window that swallows every touch, so the app
+   * looks frozen; that is what the catalogue's "Add photo" button did. The
+   * modal's own `onDismiss` is the first moment presenting is safe.
+   */
+  const pending = useRef<(() => void) | null>(null);
+  const runPending = useCallback(() => {
+    const fn = pending.current;
+    pending.current = null;
+    fn?.();
+  }, []);
+
   const dismiss = useCallback((onPress?: () => void) => {
     const isSheet = opts.resolvedType === 'sheet';
     Animated.parallel([
@@ -116,10 +132,19 @@ export function AlertProvider({ children }: { children: React.ReactNode }) {
         ? Animated.timing(sheetTranslate, { toValue: 400, duration: 200, useNativeDriver: true })
         : Animated.timing(cardScale, { toValue: 0.88, duration: 150, useNativeDriver: true }),
     ]).start(() => {
+      pending.current = onPress ?? null;
       setVisible(false);
-      onPress?.();
+      if (Platform.OS === 'ios') {
+        // Belt and braces: a press must still count if `onDismiss` never
+        // arrives. `runPending` only ever fires the action once.
+        setTimeout(runPending, 600);
+      } else {
+        // `onDismiss` is iOS-only, and Android has no presentation stack to
+        // wait on, so nothing is gained by delaying it there.
+        runPending();
+      }
     });
-  }, [opts.resolvedType]);
+  }, [opts.resolvedType, runPending]);
 
   // Register imperative bridge
   useEffect(() => {
@@ -142,6 +167,7 @@ export function AlertProvider({ children }: { children: React.ReactNode }) {
         animationType="none"
         statusBarTranslucent
         onRequestClose={() => dismiss()}
+        onDismiss={runPending}
       >
         {/* Dimmed backdrop */}
         <Animated.View style={[s.backdrop, { opacity: backdropOpacity }]}>
@@ -221,6 +247,7 @@ export function AlertProvider({ children }: { children: React.ReactNode }) {
                       key={i}
                       style={[
                         s.btn,
+                        buttons.length > 2 && s.btnStacked,
                         showRightBorder  && s.btnBorderRight,
                         showBottomBorder && s.btnBorderBottom,
                         isPrimary && solo && { backgroundColor: cfg.accent },
@@ -317,6 +344,17 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 52,
+  },
+  /**
+   * Three or more buttons stack, and `flex: 1` is wrong once they do: in a
+   * column it collapses each button's basis to zero, so the card measures to
+   * three times the minimum height while the rows render at their real size.
+   * The last one is then clipped away by the card's `overflow: hidden` — the
+   * photo chooser's Cancel simply was not there.
+   */
+  btnStacked: {
+    flex: 0,
+    alignSelf: 'stretch',
   },
   btnBorderRight: {
     borderRightWidth: StyleSheet.hairlineWidth,
