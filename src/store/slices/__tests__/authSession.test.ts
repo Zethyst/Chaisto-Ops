@@ -16,7 +16,7 @@ import { authService } from '../../../services/authService';
 const svc = authService as jest.Mocked<any>;
 
 const signedIn = {
-  user: { id: 'u1', name: 'Shree Ram Hardware' },
+  user: { id: 'u1', name: 'Shri Ram Hardware' },
   token: 'stored-token',
   isAuthenticated: true,
   isLoading: false,
@@ -42,13 +42,13 @@ beforeEach(() => jest.clearAllMocks());
 describe('refreshSession', () => {
   it('refreshes the account details when the server confirms the token', async () => {
     svc.getStoredToken.mockResolvedValue('stored-token');
-    svc.validateToken.mockResolvedValue({ id: 'u1', name: 'Shree Ram Hardware' });
+    svc.validateToken.mockResolvedValue({ id: 'u1', name: 'Shri Ram Hardware' });
 
     const actions = await runRefresh(signedIn);
     const next = reducer(signedIn as any, actions[actions.length - 1]);
 
     expect(next.isAuthenticated).toBe(true);
-    expect(next.user).toMatchObject({ name: 'Shree Ram Hardware' });
+    expect(next.user).toMatchObject({ name: 'Shri Ram Hardware' });
   });
 
   it('keeps the till signed in when the server cannot be reached', async () => {

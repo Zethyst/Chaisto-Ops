@@ -13,7 +13,7 @@ const opts = {
   pricesIncludeTax: true,
   interState: false,
   invoicePrefix: 'SRH',
-  shopName: 'Shree Ram Hardware',
+  shopName: 'Shri Ram Hardware',
 };
 
 const draft = (over: Partial<CreateInvoiceInput> = {}): CreateInvoiceInput => ({

@@ -11,10 +11,10 @@ async function seed() {
   console.log('Connected to MongoDB');
 
   // ─── Create default shop ────────────────────────────────────────────────
-  let shop = await Shop.findOne({ name: 'Shree Ram Hardware' });
+  let shop = await Shop.findOne({ name: 'Shri Ram Hardware' });
   if (!shop) {
     shop = await Shop.create({
-      name: 'Shree Ram Hardware',
+      name: 'Shri Ram Hardware',
       location: {
         latitude: 25.4673,
         longitude: 81.8457,
@@ -70,7 +70,7 @@ async function seed() {
 
   if (!account) {
     account = await User.create({
-      name: process.env.ADMIN_NAME || 'Shree Ram Hardware',
+      name: process.env.ADMIN_NAME || 'Shri Ram Hardware',
       phone: shopPhone,
       password: process.env.ADMIN_DEFAULT_PASSWORD || 'ShreeRam@Admin2026',
       shopId: shop._id,

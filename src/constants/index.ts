@@ -10,8 +10,8 @@ import DeviceInfo from 'react-native-device-info';
  * fall back to these when a branch has not filled them in.
  */
 export const BRAND = {
-  name: 'Shree Ram Hardware',
-  shortName: 'Shree Ram',
+  name: 'Shri Ram Hardware',
+  shortName: 'Shri Ram',
   tagline: 'Hardware · Sanitary · Electricals',
   /** Printed under the shop name on invoices. */
   addressLine: '14 Old, Katra, Prayagraj - 211002',

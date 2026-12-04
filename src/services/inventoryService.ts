@@ -46,6 +46,21 @@ export const inventoryService = {
   },
 
   /**
+   * The reorder level, and a counted correction.
+   *
+   * Set from the product itself, now that the catalogue and the racks are one
+   * list. A corrected count is logged as an adjustment rather than applied
+   * silently — stock that changes with no record is how a shop stops trusting
+   * the figure.
+   */
+  async updateStock(itemId: string, data: {
+    minThreshold?: number; currentStock?: number; notes?: string;
+  }): Promise<InventoryItem> {
+    const response = await api.patch(`/inventory/${itemId}`, data);
+    return response.data;
+  },
+
+  /**
    * What needs buying, with who last supplied it and what they charged — a
    * list that can be read down the phone to a supplier.
    */

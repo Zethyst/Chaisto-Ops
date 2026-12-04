@@ -166,7 +166,7 @@ function paymentRows(invoice) {
  * @param {object} brand   - fallback identity when the shop has not set its own
  */
 function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
-  const shopName = shop.name || brand.name || 'Shree Ram Hardware';
+  const shopName = shop.name || brand.name || 'Shri Ram Hardware';
   const address = shop.location?.address || brand.addressLine || '';
   const phone = shop.phone || brand.phone || '';
   const gstin = config.gstin || shop.gstin || brand.gstin || '';

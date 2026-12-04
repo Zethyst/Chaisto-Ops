@@ -107,7 +107,7 @@ mongoose.connect(process.env.MONGODB_URI, {
   console.log('✅ MongoDB connected');
   // Bind all IPv4 interfaces so phones on the LAN can reach you via http://<your-ip>:PORT
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`🚀 Shree Ram Hardware API running on port ${PORT}`);
+    console.log(`🚀 Shri Ram Hardware API running on port ${PORT}`);
     console.log(`   Environment: ${process.env.NODE_ENV}`);
     scheduleJobs();
   });

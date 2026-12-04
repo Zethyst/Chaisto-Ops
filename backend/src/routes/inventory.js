@@ -179,6 +179,48 @@ router.post('/:id/usage', authenticate, [
   }
 });
 
+// ─── PATCH /inventory/:id — the reorder level, and a counted correction ─────
+// Set from the product itself now that the catalogue and the racks are one
+// list. A corrected count is a deliberate adjustment and is logged as one:
+// stock that changes with no record is how a shop stops trusting the figure.
+router.patch('/:id', authenticate, [
+  body('minThreshold').optional().isFloat({ min: 0, max: 100000 }),
+  body('currentStock').optional().isFloat({ min: 0, max: 1000000 }),
+  body('notes').optional().isString().trim().isLength({ max: 200 }),
+], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+
+  try {
+    const item = await InventoryItem.findById(req.params.id);
+    if (!item) return res.status(404).json({ error: 'Not on any rack' });
+
+    if (req.body.minThreshold != null) item.minThreshold = Number(req.body.minThreshold);
+
+    if (req.body.currentStock != null) {
+      const counted = Number(req.body.currentStock);
+      const delta = Math.round((counted - item.currentStock) * 100) / 100;
+      if (delta !== 0) {
+        item.currentStock = counted;
+        await InventoryTransaction.create({
+          shopId: item.shopId,
+          itemId: item._id,
+          type: 'adjustment',
+          quantity: delta,
+          notes: req.body.notes || 'Counted and corrected',
+        });
+      }
+    }
+
+    item.lastUpdated = new Date();
+    await item.save();
+    res.json(item);
+  } catch (err) {
+    console.error('[inventory] patch failed', err.message);
+    res.status(500).json({ error: 'Could not update that item' });
+  }
+});
+
 // ─── GET /inventory/:shopId/transactions ─────────────────────────────────────
 router.get('/:shopId/transactions', authenticate, async (req, res) => {
   try {

@@ -46,8 +46,7 @@ const QUICK_ACTIONS: { labelKey: TranslationKey; icon: string; screen: string }[
   { labelKey: 'qaDayClose', icon: '🧾', screen: 'DayClose' },
   { labelKey: 'qaPurchases', icon: '🚛', screen: 'Purchases' },
   { labelKey: 'qaCustomers', icon: '🤝', screen: 'CustomerLedger' },
-  { labelKey: 'qaCatalogue', icon: '🔩', screen: 'ProductCatalog' },
-  { labelKey: 'qaInventory', icon: '📦', screen: 'InventoryManagement' },
+  { labelKey: 'qaCatalogue', icon: '🔩', screen: 'ProductCatalog' },  // products and their stock
   { labelKey: 'qaReorder', icon: '📋', screen: 'ReorderList' },
   { labelKey: 'qaExpenses', icon: '💸', screen: 'ExpenseTracker' },
   { labelKey: 'qaDamages', icon: '🔧', screen: 'WastageLog' },
@@ -306,7 +305,8 @@ export default function DashboardScreen({ navigation }: any) {
                         style={styles.aiInventoryBadge}
                         onPress={() => {
                           haptics.light();
-                          navigation.navigate('InventoryManagement');
+                          // the reorder list is where a low-stock warning leads now
+                          navigation.navigate('ReorderList');
                         }}
                       >
                         <Text style={styles.aiInventoryBadgeText}>

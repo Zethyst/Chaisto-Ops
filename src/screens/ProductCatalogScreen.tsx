@@ -9,7 +9,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { RootState, AppDispatch } from '../store';
 import {
   addProduct, updateProduct, updateProductVariant, setProductVarianted,
-  removeProduct, saveCatalog, getSellableUnits, marginPct, pricePerStockUnit,
+  removeProduct, saveCatalog, fetchCatalog, getSellableUnits, marginPct, pricePerStockUnit,
 } from '../store/slices/catalogSlice';
 import {
   PRODUCT_CATEGORIES, PRODUCT_UNITS, GST_RATES, productCategoryIcon,
@@ -21,6 +21,7 @@ import {
 import { Product, ProductCategory, ProductUnit } from '../types';
 import { inr } from '../utils/invoiceTotals';
 import { showAlert } from '../components/AppAlert';
+import { inventoryService } from '../services/inventoryService';
 import { haptics } from '../utils/haptics';
 import BufferedTextInput from '../components/BufferedTextInput';
 import { aiService } from '../services/aiService';
@@ -60,6 +61,14 @@ export default function ProductCatalogScreen({ navigation }: any) {
   const [editing, setEditing] = useState<Product | null>(null);
   /** Arms the delete in the editor, so one stray tap cannot remove a product. */
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  // Stock, edited from the product rather than on a screen of its own.
+  const [stockFor, setStockFor] = useState<Product | null>(null);
+  const [stockAdd, setStockAdd] = useState('');
+  const [stockCount, setStockCount] = useState('');
+  const [stockMin, setStockMin] = useState('');
+  const [stockBusy, setStockBusy] = useState(false);
+  const [stockError, setStockError] = useState<string | null>(null);
   // An armed delete must not carry over to whichever product is opened next.
   useEffect(() => { setConfirmingDelete(false); }, [editing?.key]);
   const [adding, setAdding] = useState(false);
@@ -223,6 +232,55 @@ export default function ProductCatalogScreen({ navigation }: any) {
     haptics.success();
     setDraft(blankDraft());
     setAdding(false);
+  };
+
+  /**
+   * Saves whatever was filled in: goods arriving, a corrected count, a new
+   * reorder level, or all three. Errors show in the sheet rather than as an
+   * alert, which iOS drops when one is raised from inside a Modal.
+   */
+  const saveStock = async () => {
+    if (!stockFor?.stockId || !user?.shopId) return;
+    const add = Number(stockAdd);
+    const counted = Number(stockCount);
+    const min = Number(stockMin);
+
+    if (stockAdd.trim() && (!Number.isFinite(add) || add <= 0)) {
+      haptics.error();
+      setStockError(t('enterAQuantity'));
+      return;
+    }
+    if (stockCount.trim() && (!Number.isFinite(counted) || counted < 0)) {
+      haptics.error();
+      setStockError(t('enterACount'));
+      return;
+    }
+
+    setStockBusy(true);
+    setStockError(null);
+    try {
+      // Goods in first: a count typed alongside it is the figure after they
+      // landed, which is the order the two would happen on the floor.
+      if (stockAdd.trim()) {
+        await inventoryService.addSupply(stockFor.stockId, add, t('addedFromCatalogue'));
+      }
+      const patch: { minThreshold?: number; currentStock?: number } = {};
+      if (stockMin.trim() && Number.isFinite(min)) patch.minThreshold = min;
+      if (stockCount.trim()) patch.currentStock = counted;
+      if (Object.keys(patch).length) {
+        await inventoryService.updateStock(stockFor.stockId, patch);
+      }
+
+      haptics.success();
+      setStockFor(null);
+      // Stock lives on the server, so the list is refetched rather than guessed
+      dispatch(fetchCatalog(user.shopId));
+    } catch (err) {
+      haptics.error();
+      setStockError(apiErrorMessage(err, 'Nothing was changed.'));
+    } finally {
+      setStockBusy(false);
+    }
   };
 
   const confirmRemove = (product: Product) => {
@@ -411,10 +469,51 @@ export default function ProductCatalogScreen({ navigation }: any) {
                 </View>
               )}
 
+              {/* Stock, on the product itself. This used to be a second screen
+                  with a second list, joined to this one by nothing but a
+                  matching SKU — so a product could have no rack, or a rack no
+                  product, and neither screen would say so. */}
+              {product.stockTracked && (
+                <View style={s.stockRow}>
+                  <Text style={[
+                    s.stockValue,
+                    (product.currentStock ?? 0) <= 0 && { color: COLORS.danger },
+                    (product.currentStock ?? 0) > 0
+                      && (product.currentStock ?? 0) <= (product.minThreshold ?? 0)
+                      && { color: COLORS.warning },
+                  ]}>
+                    {(product.currentStock ?? 0) <= 0
+                      ? t('outOfStock')
+                      : `${inr(product.currentStock ?? 0)} ${product.unit} ${t('inStock')}`}
+                  </Text>
+                  {(product.minThreshold ?? 0) > 0 && (
+                    <Text style={s.stockMeta}>
+                      {t('minimum')} {product.minThreshold}
+                      {(product.avgCost ?? 0) > 0 ? ` · ${t('costs')} ₹${inr(product.avgCost ?? 0)}` : ''}
+                    </Text>
+                  )}
+                </View>
+              )}
+
               <View style={s.cardActions}>
                 <TouchableOpacity style={s.action} onPress={() => { haptics.light(); setEditing(product); }}>
                   <Text style={s.actionText}>{t('edit')}</Text>
                 </TouchableOpacity>
+                {product.stockTracked && (
+                  <TouchableOpacity
+                    style={s.action}
+                    onPress={() => {
+                      haptics.light();
+                      setStockFor(product);
+                      setStockAdd('');
+                      setStockCount('');
+                      setStockMin(String(product.minThreshold ?? 0));
+                      setStockError(null);
+                    }}
+                  >
+                    <Text style={s.actionText}>{t('stock')}</Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity style={s.action} onPress={() => confirmRemove(product)}>
                   <Text style={[s.actionText, { color: COLORS.danger }]}>{t('delete')}</Text>
                 </TouchableOpacity>
@@ -708,6 +807,68 @@ export default function ProductCatalogScreen({ navigation }: any) {
         </View>
       </Modal>
 
+      {/* ── Stock for one product ─────────────────────────────── */}
+      <Modal
+        visible={!!stockFor}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setStockFor(null)}
+      >
+        <View style={s.backdrop}>
+          <View style={[s.sheet, { paddingBottom: insets.bottom + SPACING.lg }]}>
+            {!!stockFor && (
+              <ScrollView keyboardShouldPersistTaps="handled">
+                <Text style={s.sheetTitle}>{stockFor.name}</Text>
+                <Text style={s.sheetMeta}>
+                  {(stockFor.currentStock ?? 0) <= 0
+                    ? t('outOfStock')
+                    : `${inr(stockFor.currentStock ?? 0)} ${stockFor.unit} ${t('inStock')}`}
+                </Text>
+
+                <Text style={s.stockLabel}>{t('addStock')}</Text>
+                <Text style={s.sheetHint}>{t('addStockHint')}</Text>
+                <BufferedTextInput
+                  style={s.input} placeholder={`${t('qty')} (${stockFor.unit})`}
+                  placeholderTextColor={COLORS.muted} keyboardType="numeric"
+                  value={stockAdd} onChangeText={(v) => { setStockAdd(v); setStockError(null); }}
+                />
+
+                <Text style={s.stockLabel}>{t('countedStock')}</Text>
+                <Text style={s.sheetHint}>{t('countedStockHint')}</Text>
+                <BufferedTextInput
+                  style={s.input} placeholder={String(stockFor.currentStock ?? 0)}
+                  placeholderTextColor={COLORS.muted} keyboardType="numeric"
+                  value={stockCount} onChangeText={(v) => { setStockCount(v); setStockError(null); }}
+                />
+
+                <Text style={s.stockLabel}>{t('reorderLevel')}</Text>
+                <Text style={s.sheetHint}>{t('reorderLevelHint')}</Text>
+                <BufferedTextInput
+                  style={s.input} placeholder="5"
+                  placeholderTextColor={COLORS.muted} keyboardType="numeric"
+                  value={stockMin} onChangeText={(v) => { setStockMin(v); setStockError(null); }}
+                />
+
+                {!!stockError && <Text style={s.sheetError}>{stockError}</Text>}
+
+                <TouchableOpacity
+                  style={[s.footerPrimary, stockBusy && s.disabled]}
+                  onPress={saveStock}
+                  disabled={stockBusy}
+                >
+                  {stockBusy
+                    ? <ActivityIndicator color={COLORS.white} />
+                    : <Text style={s.footerPrimaryText}>{t('saveStock')}</Text>}
+                </TouchableOpacity>
+                <TouchableOpacity style={s.ghostBtn} onPress={() => { haptics.light(); setStockFor(null); }}>
+                  <Text style={s.ghostBtnText}>{t('cancel')}</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+
       {/* ── The photo, full size ──────────────────────────────────────────── */}
       <Modal
         visible={!!viewing}
@@ -855,6 +1016,25 @@ const s = StyleSheet.create({
   packLine: { fontSize: FONT_SIZE.sm, color: COLORS.medium },
 
   cardActions: { flexDirection: 'row', gap: SPACING.lg, marginTop: SPACING.md },
+  stockRow: {
+    marginTop: SPACING.sm, paddingTop: SPACING.sm,
+    borderTopWidth: 1, borderTopColor: COLORS.borderLight,
+  },
+  stockValue: { fontSize: FONT_SIZE.sm, fontWeight: '800', color: COLORS.success },
+  stockLabel: {
+    fontSize: FONT_SIZE.xs, fontWeight: '800', color: COLORS.muted,
+    letterSpacing: 0.6, textTransform: 'uppercase',
+    marginTop: SPACING.md, marginBottom: 2,
+  },
+  stockMeta: { fontSize: FONT_SIZE.xs, color: COLORS.muted, marginTop: 1 },
+  sheetMeta: {
+    fontSize: FONT_SIZE.sm, color: COLORS.medium, marginTop: -SPACING.sm,
+    marginBottom: SPACING.md, fontWeight: '600',
+  },
+  sheetHint: { fontSize: FONT_SIZE.xs, color: COLORS.muted, marginBottom: SPACING.sm },
+  sheetError: {
+    marginTop: SPACING.md, fontSize: FONT_SIZE.sm, color: COLORS.danger, fontWeight: '600',
+  },
   action: { paddingVertical: 4 },
   actionText: { fontSize: FONT_SIZE.sm, fontWeight: '700', color: COLORS.primary },
 

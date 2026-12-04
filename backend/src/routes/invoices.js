@@ -19,7 +19,7 @@ const { today, daysAgo, yesterday } = require('../utils/date');
 const router = express.Router();
 
 const BRAND = {
-  name: 'Shree Ram Hardware',
+  name: 'Shri Ram Hardware',
   addressLine: '14 Old, Katra, Prayagraj - 211002',
   stateCode: '09',
 };

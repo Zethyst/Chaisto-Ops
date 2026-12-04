@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generates every app-icon asset for Shree Ram Hardware from code — no binary
+Generates every app-icon asset for Shri Ram Hardware from code — no binary
 design source to keep in sync.
 
 The mark is an upright claw hammer: a steel head over a two-tone handle, blue

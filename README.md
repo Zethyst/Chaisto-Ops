@@ -1,6 +1,6 @@
-# Shree Ram Hardware — Shop Management System
+# Shri Ram Hardware — Shop Management System
 
-> Counter billing, GST invoices, stock and staff records for Shree Ram Hardware,
+> Counter billing, GST invoices, stock and staff records for Shri Ram Hardware,
 > 14 Old, Katra, Prayagraj - 211002.
 
 ---
@@ -251,4 +251,4 @@ Jest setup file, not a code change.
 
 Admin contact: **+91 83188 76136**
 
-Shree Ram Hardware v1.0 · 14 Old, Katra, Prayagraj - 211002
+Shri Ram Hardware v1.0 · 14 Old, Katra, Prayagraj - 211002

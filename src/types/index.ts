@@ -122,6 +122,22 @@ export interface Product {
    * counter rate stands for everyone.
    */
   contractorPrice?: number;
+  /**
+   * Stock, folded in by the server from the rack with the same SKU.
+   *
+   * The catalogue and the stock list used to be two screens with nothing
+   * joining them but a matching SKU. They are one list now; these fields come
+   * back with every product and are read-only here — stock moves through the
+   * stock routes, never by saving the catalogue.
+   */
+  currentStock?: number;
+  minThreshold?: number;
+  /** What the rack actually cost, averaged over what was bought in. */
+  avgCost?: number;
+  /** False for a product with no SKU, which has no rack to count. */
+  stockTracked?: boolean;
+  /** The rack's id, for the stock routes. */
+  stockId?: string;
   /** When present, the product sells per variant and `price` is the base rate. */
   variants?: ProductVariant[];
   /**

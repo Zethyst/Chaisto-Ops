@@ -1,9 +1,80 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const ShopConfig = require('../models/ShopConfig');
+const { InventoryItem } = require('../models/Shop');
 const { authenticate } = require('../middleware/auth');
 
 const router = express.Router();
+
+/**
+ * The catalogue and the stock on the racks, as one list.
+ *
+ * They were two: a product in `ShopConfig.products` carried its price, and an
+ * `InventoryItem` carried its count, tied together by nothing but a matching
+ * SKU. Two screens, two lists to keep straight, and a product could exist with
+ * no rack or a rack with no product and neither screen would say so.
+ *
+ * They stay two collections, because they change at completely different
+ * rates: a price list is edited a few times a month, while a stock count moves
+ * on every sale. Writing both into one document would mean every sale rewrites
+ * the price list the counter has cached. So the seam stays, and this is what
+ * makes it invisible — every product is given its rack, every orphan rack is
+ * cleared, and the two are handed to the app as one list of products that
+ * happen to know their own stock.
+ */
+async function syncRacks(shopId, products = []) {
+  const withSku = products.filter((p) => p.sku);
+  const skus = withSku.map((p) => p.sku);
+
+  const racks = await InventoryItem.find({ shopId }).select('sku');
+  const haveSku = new Set(racks.map((r) => r.sku));
+
+  const missing = withSku.filter((p) => !haveSku.has(p.sku));
+  if (missing.length) {
+    await InventoryItem.insertMany(missing.map((p) => ({
+      shopId,
+      name: p.name,
+      sku: p.sku,
+      unit: p.unit || 'piece',
+      // Nothing is on the rack until somebody says so: a count invented here
+      // would be a number the shopkeeper never counted.
+      currentStock: 0,
+      minThreshold: 5,
+    })));
+  }
+
+  // A product deleted from the catalogue takes its rack with it. The
+  // transactions it moved stay, because they are history.
+  const orphans = racks.filter((r) => r.sku && !skus.includes(r.sku));
+  if (orphans.length) {
+    await InventoryItem.deleteMany({ _id: { $in: orphans.map((o) => o._id) } });
+  }
+
+  return { added: missing.length, removed: orphans.length };
+}
+
+/** The catalogue with each product's stock folded in, by SKU. */
+async function withStock(shopId, config) {
+  const plain = config.toObject ? config.toObject() : { ...config };
+  const racks = await InventoryItem.find({ shopId }).select('sku currentStock minThreshold avgCost');
+  // `_id` rides along so the catalogue can call the stock routes directly
+  const bySku = new Map(racks.map((r) => [r.sku, r]));
+
+  plain.products = (plain.products || []).map((p) => {
+    const rack = bySku.get(p.sku);
+    return {
+      ...p,
+      currentStock: rack?.currentStock ?? 0,
+      minThreshold: rack?.minThreshold ?? 0,
+      // What the rack cost, which the catalogue's own costPrice only guesses at
+      avgCost: rack?.avgCost ?? 0,
+      /** False for a product with no SKU, which cannot be tracked. */
+      stockTracked: !!rack,
+      stockId: rack?._id ? String(rack._id) : undefined,
+    };
+  });
+  return plain;
+}
 
 const { DEFAULT_PRODUCTS } = ShopConfig;
 const { PRODUCT_UNITS, PRODUCT_CATEGORIES } = require('../utils/defaultProducts');
@@ -36,7 +107,10 @@ router.get('/:shopId', authenticate, async (req, res) => {
         await config.save();
       }
     }
-    res.json(config);
+    // A brand-new shop has no document yet, so there is nothing to sync racks
+    // against until it saves one.
+    if (config._id) await syncRacks(req.params.shopId, config.products);
+    res.json(config._id ? await withStock(req.params.shopId, config) : config);
   } catch (err) {
     console.error('[shopConfig] GET /:shopId failed', err.message);
     res.status(500).json({ error: 'Could not fetch shop config' });
@@ -85,11 +159,18 @@ router.patch('/:shopId', authenticate, [
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
 
+    // Adding a product gives it a rack; deleting one takes its rack away. This
+    // is the only place the catalogue changes, so it is the only place the two
+    // can drift apart.
+    await syncRacks(req.params.shopId, config.products);
 
-    res.json(config);
+    res.json(await withStock(req.params.shopId, config));
   } catch (err) {
     res.status(500).json({ error: 'Could not update shop config' });
   }
 });
 
 module.exports = router;
+// exported for tests: the join is what makes the two collections one list
+module.exports.withStock = withStock;
+module.exports.syncRacks = syncRacks;

@@ -37,7 +37,7 @@ export type RetryableRequestConfig = AxiosRequestConfig & {
 type RetryConfig = RetryableRequestConfig & { _retryCount?: number };
 
 /**
- * An axios instance for the Shree Ram Hardware API: the stored JWT on every request, a
+ * An axios instance for the Shri Ram Hardware API: the stored JWT on every request, a
  * timeout that survives a cold start, and automatic retries for reads.
  *
  * @param timeout - floor for the request timeout; production always allows at

@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Shree Ram Hardware</string>
+	<string>Shri Ram Hardware</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -34,15 +34,15 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Shree Ram Hardware needs camera access to capture your profile photo.</string>
+	<string>Shri Ram Hardware needs camera access to capture your profile photo.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Shree Ram Hardware may use Face ID to protect sensitive actions when biometric features are enabled.</string>
+	<string>Shri Ram Hardware may use Face ID to protect sensitive actions when biometric features are enabled.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Shree Ram Hardware uses your location to verify shop presence.</string>
+	<string>Shri Ram Hardware uses your location to verify shop presence.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Shree Ram Hardware uses your location to verify you are at the shop when submitting reports.</string>
+	<string>Shri Ram Hardware uses your location to verify you are at the shop when submitting reports.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Shree Ram Hardware needs photo library access so you can pick a profile picture.</string>
+	<string>Shri Ram Hardware needs photo library access so you can pick a profile picture.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>GreatVibes-Regular.ttf</string>
