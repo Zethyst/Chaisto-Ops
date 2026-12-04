@@ -63,6 +63,12 @@ export default function ProductCatalogScreen({ navigation }: any) {
   const [askingAi, setAskingAi] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  /**
+   * The photo being looked at full size. Only the catalogue cards open it:
+   * the sheets are modals themselves, and iOS will not present a second
+   * modal from the controller already showing one — see `pickImage`.
+   */
+  const [viewing, setViewing] = useState<{ url: string; name: string } | null>(null);
 
   /**
    * Offers the camera or the gallery, uploads whatever comes back and hands
@@ -332,7 +338,17 @@ export default function ProductCatalogScreen({ navigation }: any) {
             <View key={product.key} style={[s.card, !product.active && s.cardOff]}>
               <View style={s.cardTop}>
                 {product.imageUrl
-                  ? <Image source={{ uri: product.imageUrl }} style={s.cardThumb} />
+                  ? (
+                    <TouchableOpacity
+                      onPress={() => {
+                        haptics.light();
+                        setViewing({ url: product.imageUrl!, name: product.name });
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <Image source={{ uri: product.imageUrl }} style={s.cardThumb} />
+                    </TouchableOpacity>
+                  )
                   : <Text style={s.cardIcon}>{productCategoryIcon(product.category)}</Text>}
                 <View style={{ flex: 1 }}>
                   <Text style={[s.name, !product.active && s.nameOff]}>{product.name}</Text>
@@ -640,6 +656,32 @@ export default function ProductCatalogScreen({ navigation }: any) {
           </View>
         </View>
       </Modal>
+
+      {/* ── The photo, full size ──────────────────────────────────────────── */}
+      <Modal
+        visible={!!viewing}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setViewing(null)}
+      >
+        <TouchableOpacity
+          style={s.viewerBackdrop}
+          activeOpacity={1}
+          onPress={() => { haptics.light(); setViewing(null); }}
+        >
+          {!!viewing && (
+            <>
+              <Image
+                source={{ uri: viewing.url }}
+                style={s.viewerImage}
+                resizeMode="contain"
+              />
+              <Text style={s.viewerName}>{viewing.name}</Text>
+              <Text style={s.viewerHint}>{t('tapToClose')}</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -699,6 +741,27 @@ const s = StyleSheet.create({
   cardOff: { opacity: 0.6 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   cardIcon: { fontSize: 22 },
+  viewerBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACING.lg,
+  },
+  viewerImage: { width: '100%', height: '70%' },
+  viewerName: {
+    color: COLORS.white,
+    fontSize: FONT_SIZE.lg,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginTop: SPACING.lg,
+  },
+  viewerHint: {
+    color: COLORS.muted,
+    fontSize: FONT_SIZE.sm,
+    textAlign: 'center',
+    marginTop: SPACING.sm,
+  },
   cardThumb: {
     width: 44, height: 44, borderRadius: BORDER_RADIUS.md,
     backgroundColor: COLORS.borderLight,
