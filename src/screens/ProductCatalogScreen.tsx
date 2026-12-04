@@ -16,7 +16,7 @@ import {
 } from '../constants/defaultProducts';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, SHADOWS, CLOUDINARY_CONFIG } from '../constants';
 import {
-  chooseImageSource, uploadToCloudinary, uploadErrorMessage,
+  pickImage, uploadToCloudinary, uploadErrorMessage,
 } from '../services/imageUpload';
 import { Product, ProductCategory, ProductUnit } from '../types';
 import { inr } from '../utils/invoiceTotals';
@@ -70,16 +70,14 @@ export default function ProductCatalogScreen({ navigation }: any) {
    * here: a photo of the box on the rack is how staff recognise a part whose
    * name is a string of dimensions.
    */
-  const pickProductPhoto = (onUploaded: (url: string) => void) => {
+  const pickProductPhoto = (
+    source: 'camera' | 'gallery',
+    onUploaded: (url: string) => void,
+  ) => {
     haptics.light();
     setPhotoError(null);
-    chooseImageSource(
-      {
-        title: t('photoSourceTitle'),
-        camera: t('takePhoto'),
-        gallery: t('chooseFromGallery'),
-        cancel: t('cancel'),
-      },
+    pickImage(
+      source,
       async (uri) => {
         setPhotoBusy(true);
         try {
@@ -112,20 +110,37 @@ export default function ProductCatalogScreen({ navigation }: any) {
         )}
       <View style={{ flex: 1 }}>
         <Text style={s.pickerLabel}>{t('productPhoto')}</Text>
+        {/* The camera and the gallery each get their own button. Offering the
+            choice in an alert first put one modal inside another, which iOS
+            will not present — see `pickImage`. */}
         <View style={s.photoBtnRow}>
-          <TouchableOpacity
-            style={s.photoBtn}
-            disabled={photoBusy}
-            onPress={() => pickProductPhoto(onChange)}
-          >
-            {photoBusy
-              ? <ActivityIndicator size="small" color={COLORS.primary} />
-              : <Text style={s.photoBtnText}>{url ? t('changePhoto') : t('addPhoto')}</Text>}
-          </TouchableOpacity>
-          {!!url && (
-            <TouchableOpacity style={s.photoBtn} onPress={() => { haptics.light(); onChange(''); }}>
-              <Text style={[s.photoBtnText, s.photoRemoveText]}>{t('removePhoto')}</Text>
-            </TouchableOpacity>
+          {photoBusy ? (
+            <View style={s.photoBtn}>
+              <ActivityIndicator size="small" color={COLORS.primary} />
+            </View>
+          ) : (
+            <>
+              <TouchableOpacity
+                style={s.photoBtn}
+                onPress={() => pickProductPhoto('camera', onChange)}
+              >
+                <Text style={s.photoBtnText}>📷 {t('photoCamera')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={s.photoBtn}
+                onPress={() => pickProductPhoto('gallery', onChange)}
+              >
+                <Text style={s.photoBtnText}>🖼 {t('photoGallery')}</Text>
+              </TouchableOpacity>
+              {!!url && (
+                <TouchableOpacity
+                  style={s.photoBtn}
+                  onPress={() => { haptics.light(); onChange(''); }}
+                >
+                  <Text style={[s.photoBtnText, s.photoRemoveText]}>✕</Text>
+                </TouchableOpacity>
+              )}
+            </>
           )}
         </View>
         {!!photoError && <Text style={s.photoError}>{photoError}</Text>}
@@ -699,7 +714,7 @@ const s = StyleSheet.create({
   },
   photoEmpty: { alignItems: 'center', justifyContent: 'center' },
   photoEmptyIcon: { fontSize: 26 },
-  photoBtnRow: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.xs },
+  photoBtnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginTop: SPACING.xs },
   photoBtn: {
     paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md,
     borderRadius: BORDER_RADIUS.md, borderWidth: 1, borderColor: COLORS.border,

@@ -6,7 +6,6 @@ import {
   MediaType,
 } from 'react-native-image-picker';
 import { CLOUDINARY_CONFIG } from '../constants';
-import { showAlert } from '../components/AppAlert';
 
 /**
  * Picking a photo and putting it on Cloudinary, in one place.
@@ -24,13 +23,6 @@ const PICKER_OPTIONS = {
   maxWidth: 1200,
   maxHeight: 1200,
   selectionLimit: 1,
-};
-
-export type ImageSourceLabels = {
-  title: string;
-  camera: string;
-  gallery: string;
-  cancel: string;
 };
 
 /**
@@ -99,31 +91,31 @@ function readPickerResult(
 }
 
 /**
- * Asks whether to shoot a new photo or take one from the gallery, then hands
- * back the chosen file. `onPicked` never fires if the user cancels.
+ * Opens the camera or the gallery and hands back the chosen file. `onPicked`
+ * never fires if the user backs out.
+ *
+ * The caller asks for one or the other outright rather than being offered the
+ * choice in an alert. On iOS a React Native `Modal` is presented by the view
+ * controller of the tree it sits in, and the alert's lives above the
+ * navigator — so raised from inside a screen's own sheet it asks the root
+ * controller to present a second time, iOS refuses, and nothing appears at
+ * all. Two buttons in the sheet avoid the nesting entirely.
  */
-export function chooseImageSource(
-  labels: ImageSourceLabels,
+export function pickImage(
+  source: 'camera' | 'gallery',
   onPicked: (uri: string) => void,
   onError: (message: string) => void,
 ): void {
-  const handle = (fromCamera: boolean) => (res: ImagePickerResponse) => {
-    const uri = readPickerResult(res, fromCamera, onError);
+  const handle = (res: ImagePickerResponse) => {
+    const uri = readPickerResult(res, source === 'camera', onError);
     if (uri) {
       onPicked(uri);
     }
   };
 
-  showAlert(labels.title, undefined, [
-    {
-      text: labels.camera,
-      onPress: () =>
-        launchCamera({ ...PICKER_OPTIONS, saveToPhotos: false }, handle(true)),
-    },
-    {
-      text: labels.gallery,
-      onPress: () => launchImageLibrary(PICKER_OPTIONS, handle(false)),
-    },
-    { text: labels.cancel, style: 'cancel' },
-  ]);
+  if (source === 'camera') {
+    launchCamera({ ...PICKER_OPTIONS, saveToPhotos: false }, handle);
+  } else {
+    launchImageLibrary(PICKER_OPTIONS, handle);
+  }
 }

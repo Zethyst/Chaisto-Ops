@@ -127,8 +127,9 @@ export const translations = {
 
     // ── Product photos ─────────────────────────────────────────────────────────
     productPhoto: 'Product photo',
-    photoSourceTitle: 'Add a product photo',
     addPhoto: 'Add photo',
+    photoCamera: 'Camera',
+    photoGallery: 'Gallery',
     removePhoto: 'Remove photo',
     photoUploadFailed: 'Could not upload the photo',
     addToCatalogue: 'Add to catalogue',
@@ -474,8 +475,9 @@ export const translations = {
 
     // ── Product photos ─────────────────────────────────────────────────────────
     productPhoto: 'सामान की फ़ोटो',
-    photoSourceTitle: 'सामान की फ़ोटो जोड़ें',
     addPhoto: 'फ़ोटो जोड़ें',
+    photoCamera: 'कैमरा',
+    photoGallery: 'गैलरी',
     removePhoto: 'फ़ोटो हटाएँ',
     photoUploadFailed: 'फ़ोटो अपलोड नहीं हो सकी',
     addToCatalogue: 'सूची में जोड़ें',
