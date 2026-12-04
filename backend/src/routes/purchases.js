@@ -11,7 +11,7 @@ const {
 
 const router = express.Router();
 
-const today = () => new Date().toISOString().slice(0, 10);
+const { today } = require('../utils/date');
 const resolveShopId = (req, given) => given || req.user.shopId?.toString();
 
 /**

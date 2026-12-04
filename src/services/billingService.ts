@@ -3,6 +3,7 @@ import { Invoice } from '../types';
 import { invoiceService, CreateInvoiceInput } from './invoiceService';
 import { computeInvoiceTotals } from '../utils/invoiceTotals';
 import { financialYear, formatInvoiceNo, seqFromInvoiceNo, fyFromInvoiceNo } from '../utils/invoiceSeries';
+import { todayISO } from '../utils/date';
 
 /**
  * Billing that survives the connection dropping.
@@ -134,7 +135,7 @@ function localInvoice(
     raisedOffline: true,
     shopId: input.shopId,
     shopName: opts.shopName,
-    date: input.date || new Date().toISOString().slice(0, 10),
+    date: input.date || todayISO(),
     customer: {
       name: input.customer?.name || 'Cash Customer',
       phone: input.customer?.phone || '',
@@ -189,7 +190,7 @@ export const billingService = {
     } catch (err) {
       if (!isOffline(err)) throw err;      // a refusal is the counter's problem to fix
 
-      const date = input.date || new Date().toISOString().slice(0, 10);
+      const date = input.date || todayISO();
       const invoiceNo = await nextOfflineNo(opts.invoicePrefix || 'SRH', date);
       const snapshot = localInvoice(input, invoiceNo, clientRef, opts);
 
@@ -205,6 +206,28 @@ export const billingService = {
       await writeJson(QUEUE_KEY, queue);
 
       return { invoice: snapshot, queued: true };
+    }
+  },
+
+  /**
+   * Learns where the series has got to, from the server.
+   *
+   * The phone only knew a number had been used if it had sent that bill
+   * itself. A fresh install has sent none — so the first bill raised with no
+   * connection restarted at 0001, which the server already had, and the sync
+   * came back "already saved" with a printed bill in the customer's hand. A
+   * reinstall or a new phone hits this every time.
+   *
+   * The newest bill carries the highest number, because numbers are handed out
+   * in order as bills are raised. Silent on failure: this runs where there may
+   * be no connection, and not knowing is the state it started in.
+   */
+  async primeSeries(shopId?: string): Promise<void> {
+    try {
+      const [newest] = await invoiceService.list({ shopId, limit: 1 });
+      if (newest?.invoiceNo) await noteInvoiceNo(newest.invoiceNo);
+    } catch {
+      /* offline, or an older server: leave the local series as it is */
     }
   },
 

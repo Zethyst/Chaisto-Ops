@@ -12,6 +12,7 @@ import { Gstr1Report } from '../types';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, SHADOWS } from '../constants';
 import { haptics } from '../utils/haptics';
 import { apiErrorMessage } from '../utils/apiError';
+import { currentMonthISO } from '../utils/date';
 import { inr } from '../utils/invoiceTotals';
 
 /**
@@ -45,7 +46,7 @@ export default function GstReturnScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const user = useSelector((st: RootState) => st.auth.user);
 
-  const thisMonth = new Date().toISOString().slice(0, 7);
+  const thisMonth = currentMonthISO();
   const [month, setMonth] = useState(thisMonth);
   const [data, setData] = useState<Gstr1Report | null>(null);
   const [loading, setLoading] = useState(true);

@@ -238,7 +238,7 @@ export default function PurchasesScreen({ navigation }: any) {
       </View>
 
       <View style={s.tabs}>
-        {([['month', t('thisMonth')], ['owing', t('owedToSuppliers')]] as [Tab, string][])
+        {([['month', t('calendarMonth')], ['owing', t('owedToSuppliers')]] as [Tab, string][])
           .map(([key, label]) => (
             <TouchableOpacity
               key={key}

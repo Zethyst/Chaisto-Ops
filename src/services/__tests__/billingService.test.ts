@@ -249,3 +249,55 @@ describe('telling a dropped connection from a refusal', () => {
     expect(_internals.isOffline(refusal('server exploded', 500))).toBe(false);
   });
 });
+
+/**
+ * Knowing where the series has got to.
+ *
+ * The phone only learns a number is used by sending that bill itself, so a
+ * fresh install — a new phone, a reinstall — knows nothing. Its first offline
+ * bill restarted the series at 0001, which the server already had, and the
+ * sync came back "already saved" with the printed bill already handed over.
+ */
+describe('priming the series from the server', () => {
+  const list = jest.fn();
+
+  beforeEach(() => {
+    list.mockReset();
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    require('../invoiceService').invoiceService.list = list;
+  });
+
+  it('continues from the newest bill the server has', async () => {
+    list.mockResolvedValue([{ invoiceNo: 'SRH/2026-27/0004' }]);
+    await billingService.primeSeries('shop1');
+
+    mockCreate.mockRejectedValue(networkError());
+    const { invoice } = await billingService.raise(draft(), opts);
+    expect(invoice.invoiceNo).toBe('SRH/2026-27/0005');
+  });
+
+  it('starts at the beginning when the shop has never billed', async () => {
+    list.mockResolvedValue([]);
+    await billingService.primeSeries('shop1');
+
+    mockCreate.mockRejectedValue(networkError());
+    const { invoice } = await billingService.raise(draft(), opts);
+    expect(invoice.invoiceNo).toBe('SRH/2026-27/0001');
+  });
+
+  it('says nothing when there is no connection to ask over', async () => {
+    list.mockRejectedValue(networkError());
+    await expect(billingService.primeSeries('shop1')).resolves.toBeUndefined();
+  });
+
+  it('never moves the series backwards', async () => {
+    // the phone has already issued 0009; a stale answer must not undo that
+    await noteInvoiceNo('SRH/2026-27/0009');
+    list.mockResolvedValue([{ invoiceNo: 'SRH/2026-27/0002' }]);
+    await billingService.primeSeries('shop1');
+
+    mockCreate.mockRejectedValue(networkError());
+    const { invoice } = await billingService.raise(draft(), opts);
+    expect(invoice.invoiceNo).toBe('SRH/2026-27/0010');
+  });
+});

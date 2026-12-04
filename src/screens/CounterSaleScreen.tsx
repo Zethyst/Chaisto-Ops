@@ -5,6 +5,7 @@ import {
   Animated, Pressable, Modal, ActivityIndicator, TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState, AppDispatch } from '../store';
 import {
@@ -174,24 +175,31 @@ export default function CounterSaleScreen({ navigation, route }: any) {
   /**
    * Sends anything the phone billed while it had no connection.
    *
-   * Opening the counter is the moment worth trying: it is the screen the
-   * shopkeeper lands on, and the catalogue fetch beside it has just established
-   * whether there is a line. Anything that fails stays queued, so running this
-   * often costs nothing.
+   * On focus, not on mount: the counter is a tab, so it stays mounted all day
+   * and an effect keyed on load would run once and never again — a bill queued
+   * at eleven would sit there unsent with nothing on screen to say so.
+   *
+   * Priming comes first. The phone only knows a number is used if it sent that
+   * bill itself, so a fresh install would otherwise start the next offline bill
+   * at 0001 and have it refused as a duplicate. Both are safe to repeat and
+   * both are silent when there is no line.
    */
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      const waiting = await billingService.pendingCount();
-      if (!alive) return;
-      setPendingBills(waiting);
-      if (!waiting) return;
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      (async () => {
+        await billingService.primeSeries(user?.shopId);
+        const waiting = await billingService.pendingCount();
+        if (!alive) return;
+        setPendingBills(waiting);
+        if (!waiting) return;
 
-      const { remaining } = await billingService.sync();
-      if (alive) setPendingBills(remaining);
-    })();
-    return () => { alive = false; };
-  }, [isLoaded]);
+        const { remaining } = await billingService.sync();
+        if (alive) setPendingBills(remaining);
+      })();
+      return () => { alive = false; };
+    }, [user?.shopId]),
+  );
 
   // Every sellable line in the catalogue, indexed so the cart can be priced
   // without walking the product list again for each line.

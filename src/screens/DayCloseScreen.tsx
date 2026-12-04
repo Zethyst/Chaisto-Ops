@@ -11,7 +11,7 @@ import { reportService } from '../services/reportService';
 import { DayClose } from '../types';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, SHADOWS } from '../constants';
 import { haptics } from '../utils/haptics';
-import { todayISO } from '../utils/date';
+import { shiftISODate, todayISO } from '../utils/date';
 import { apiErrorMessage } from '../utils/apiError';
 import { inr } from '../utils/invoiceTotals';
 
@@ -57,9 +57,7 @@ export default function DayCloseScreen({ navigation }: any) {
 
   const shiftDay = (days: number) => {
     haptics.selection();
-    const d = new Date(`${date}T00:00:00`);
-    d.setDate(d.getDate() + days);
-    const next = d.toISOString().slice(0, 10);
+    const next = shiftISODate(date, days);
     if (next <= todayISO()) setDate(next);
   };
 

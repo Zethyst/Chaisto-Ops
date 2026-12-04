@@ -30,6 +30,21 @@ export function currentMonthISO(): string {
   return toISOMonth(new Date());
 }
 
+/**
+ * `days` either side of an ISO date, as an ISO date.
+ *
+ * The obvious version of this — build a Date, `setDate`, `toISOString` — is
+ * wrong, and wrong in a way that looks like a broken button: parsing
+ * `2026-12-05T00:00:00` gives local midnight, and `toISOString` then reports it
+ * in UTC, which east of Greenwich is the previous day. Stepping back a day
+ * moved two, and stepping forward a day moved none at all.
+ */
+export function shiftISODate(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  // Month is 0-based, and Date normalises overflow, so the 31st + 1 rolls over.
+  return toISODate(new Date(y, m - 1, d + days));
+}
+
 /** `n` days before today, YYYY-MM-DD. */
 export function daysAgoISO(n: number): string {
   const d = new Date();
