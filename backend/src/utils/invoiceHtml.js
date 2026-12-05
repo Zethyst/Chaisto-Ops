@@ -227,16 +227,23 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}, opts = {
     text-transform: uppercase; font-weight: 700;
   }
   .doc-no { font-size: 18px; font-weight: 800; margin-top: 2px; }
+  /* The outline, not the fill, is what says this is a badge once the bill is
+     printed: a mono engine renders every one of these tints as the same pale
+     grey, and a cheap one drops them altogether. */
   .badge {
     display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 999px;
     font-size: 11px; font-weight: 800; letter-spacing: .6px;
     background: var(--brand-bg); color: var(--brand);
+    border: 1px solid currentColor;
   }
   /* Money still owed is the one thing on a bill that has to be impossible to
      miss. Left in the same calm brass as PAID, "ON CREDIT" read as a receipt
      to anyone glancing at it — including the customer who owes it. */
-  .badge.part { background: var(--warn-bg); color: var(--warn); }
-  .badge.due, .badge.cancelled { background: var(--danger-bg); color: var(--danger); }
+  /* Money owed is doubled up in black and white: colour carries it on screen,
+     a heavier outline carries it on paper. A bill that has been paid stays
+     quiet, which is the distinction that has to survive a photocopier. */
+  .badge.part { background: var(--warn-bg); color: var(--warn); border-width: 2px; }
+  .badge.due, .badge.cancelled { background: var(--danger-bg); color: var(--danger); border-width: 2px; }
 
   .rule { height: 2px; background: var(--brand); margin: 14px 0 0; opacity: .85; }
 
@@ -332,6 +339,14 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}, opts = {
   ` : ''}
   @media print {
     body { background: #fff; padding: 0; }
+    /* Every rule on this page is a pale warm grey, chosen to sit quietly
+       behind the figures on a screen. Print drops the backgrounds they are
+       separating, so on paper they have to do the separating themselves —
+       a ten-line bill with no row rules is a wall of numbers. */
+    tbody td { border-bottom-color: #b9b7ad; }
+    thead th { border-bottom-color: #6b6a64; }
+    .pay-box, .tax-table td, .tax-table th { border-color: #b9b7ad; }
+    .signs, .sign .line { border-top-color: #8e8c84; }
     .toolbar { display: none !important; }
     .sheet { box-shadow: none; max-width: none; padding: 0; border-radius: 0; }
     @page { size: A4; margin: 12mm; }

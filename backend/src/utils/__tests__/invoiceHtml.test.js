@@ -58,8 +58,37 @@ describe('payment status badge', () => {
 
   it('gives the owed and cancelled badges a colour of their own', () => {
     const html = render();
-    expect(html).toContain('.badge.due, .badge.cancelled { background: var(--danger-bg); color: var(--danger); }');
-    expect(html).toContain('.badge.part { background: var(--warn-bg); color: var(--warn); }');
+    expect(html).toMatch(/\.badge\.due, \.badge\.cancelled \{[^}]*--danger-bg[^}]*\}/);
+    expect(html).toMatch(/\.badge\.part \{[^}]*--warn-bg[^}]*\}/);
+  });
+
+  /**
+   * Black and white is the common case, not the exception: the shop prints on
+   * a mono laser and the customer photocopies it for their accountant. Every
+   * one of these tints comes out the same pale grey, so the status cannot be
+   * carried by colour alone.
+   */
+  it('outlines the badge, so it survives a printer with no colour', () => {
+    expect(render()).toMatch(/\.badge \{[^}]*border: 1px solid currentColor/);
+  });
+
+  /**
+   * Paid is a thin outline and owed is a thick one, so the two are apart by
+   * weight as well as by hue. Which kind of owed it is — part paid or nothing
+   * paid — is left to the words; a second printable weight would be finer than
+   * a photocopier can hold anyway.
+   */
+  it('weights the outline by what is owed, not only its hue', () => {
+    const html = render();
+    expect(html).toMatch(/\.badge \{[^}]*border: 1px solid/);
+    expect(html).toMatch(/\.badge\.part \{[^}]*border-width: 2px/);
+    expect(html).toMatch(/\.badge\.due, \.badge\.cancelled \{[^}]*border-width: 2px/);
+  });
+
+  it('darkens the table rules for print, where the bands behind them vanish', () => {
+    const printBlock = render().match(/@media print \{[\s\S]*?\n  \}/)[0];
+    expect(printBlock).toContain('tbody td { border-bottom-color:');
+    expect(printBlock).toContain('thead th { border-bottom-color:');
   });
 });
 
