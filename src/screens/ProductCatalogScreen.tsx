@@ -58,7 +58,18 @@ export default function ProductCatalogScreen({ navigation }: any) {
 
   const [category, setCategory] = useState<string>('all');
   const [search, setSearch] = useState('');
-  const [editing, setEditing] = useState<Product | null>(null);
+  /**
+   * The editor holds the product's *key*, not a copy of the product.
+   *
+   * Every field in the sheet dispatches to the store as it is typed, so a copy
+   * goes stale the moment anything else changes the product — which is what the
+   * pack-sizes switch does. It had to close the sheet to show its own effect.
+   */
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const editing = useMemo(
+    () => products.find((p) => p.key === editingKey) ?? null,
+    [products, editingKey],
+  );
   /** Arms the delete in the editor, so one stray tap cannot remove a product. */
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -70,7 +81,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
   const [stockBusy, setStockBusy] = useState(false);
   const [stockError, setStockError] = useState<string | null>(null);
   // An armed delete must not carry over to whichever product is opened next.
-  useEffect(() => { setConfirmingDelete(false); }, [editing?.key]);
+  useEffect(() => { setConfirmingDelete(false); }, [editingKey]);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState(blankDraft());
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
@@ -496,7 +507,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
               )}
 
               <View style={s.cardActions}>
-                <TouchableOpacity style={s.action} onPress={() => { haptics.light(); setEditing(product); }}>
+                <TouchableOpacity style={s.action} onPress={() => { haptics.light(); setEditingKey(product.key); }}>
                   <Text style={s.actionText}>{t('edit')}</Text>
                 </TouchableOpacity>
                 {product.stockTracked && (
@@ -645,7 +656,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
       </Modal>
 
       {/* ── Edit a product ────────────────────────────────────────────────── */}
-      <Modal visible={!!editing} transparent animationType="slide" onRequestClose={() => setEditing(null)}>
+      <Modal visible={!!editing} transparent animationType="slide" onRequestClose={() => setEditingKey(null)}>
         <View style={s.backdrop}>
           <View style={[s.sheet, { paddingBottom: insets.bottom + SPACING.lg }]}>
             {editing && (
@@ -653,7 +664,6 @@ export default function ProductCatalogScreen({ navigation }: any) {
                 <Text style={s.sheetTitle}>{editing.name}</Text>
 
                 {photoRow(editing.imageUrl, (next) => {
-                  setEditing({ ...editing, imageUrl: next });
                   dispatch(updateProduct({ key: editing.key, imageUrl: next }));
                 })}
 
@@ -661,7 +671,6 @@ export default function ProductCatalogScreen({ navigation }: any) {
                   style={s.input} placeholder={t('name')} placeholderTextColor={COLORS.muted}
                   value={editing.name}
                   onChangeText={(v) => {
-                    setEditing({ ...editing, name: v });
                     dispatch(updateProduct({ key: editing.key, name: v }));
                   }}
                 />
@@ -672,7 +681,6 @@ export default function ProductCatalogScreen({ navigation }: any) {
                     value={editing.price ? String(editing.price) : ''}
                     onChangeText={(v) => {
                       const price = Number(v) || 0;
-                      setEditing({ ...editing, price });
                       dispatch(updateProduct({ key: editing.key, price }));
                     }}
                   />
@@ -682,7 +690,6 @@ export default function ProductCatalogScreen({ navigation }: any) {
                     value={editing.costPrice ? String(editing.costPrice) : ''}
                     onChangeText={(v) => {
                       const costPrice = Number(v) || 0;
-                      setEditing({ ...editing, costPrice });
                       dispatch(updateProduct({ key: editing.key, costPrice }));
                     }}
                   />
@@ -693,7 +700,6 @@ export default function ProductCatalogScreen({ navigation }: any) {
                   value={editing.contractorPrice ? String(editing.contractorPrice) : ''}
                   onChangeText={(v) => {
                     const contractorPrice = Number(v) || 0;
-                    setEditing({ ...editing, contractorPrice });
                     dispatch(updateProduct({ key: editing.key, contractorPrice }));
                   }}
                 />
@@ -702,7 +708,6 @@ export default function ProductCatalogScreen({ navigation }: any) {
                   keyboardType="numeric"
                   value={editing.hsn ?? ''}
                   onChangeText={(v) => {
-                    setEditing({ ...editing, hsn: v });
                     dispatch(updateProduct({ key: editing.key, hsn: v }));
                   }}
                 />
@@ -715,7 +720,6 @@ export default function ProductCatalogScreen({ navigation }: any) {
                       style={[s.pill, editing.gstRate === rate && s.pillActive]}
                       onPress={() => {
                         haptics.selection();
-                        setEditing({ ...editing, gstRate: rate });
                         dispatch(updateProduct({ key: editing.key, gstRate: rate }));
                       }}
                     >
@@ -729,30 +733,43 @@ export default function ProductCatalogScreen({ navigation }: any) {
                 <View style={s.switchRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={s.switchLabel}>{t('soldInPacks')}</Text>
-                    <Text style={s.switchHint}>
-                      Loose and by the box, priced separately but counted against one stock figure.
-                    </Text>
+                    <Text style={s.switchHint}>{t('soldInPacksHint')}</Text>
                   </View>
                   <Switch
                     value={!!editing.variants?.length}
                     onValueChange={(v) => {
                       haptics.medium();
                       dispatch(setProductVarianted({ key: editing.key, varianted: v }));
-                      setEditing(null);
                     }}
                     trackColor={{ true: COLORS.primaryLight, false: COLORS.border }}
                     thumbColor={editing.variants?.length ? COLORS.primary : COLORS.muted}
                   />
                 </View>
 
+                {!!editing.variants?.length && (
+                  <Text style={s.packRowHint}>{t('packRowHint')}</Text>
+                )}
                 {editing.variants?.map((variant) => (
                   <View key={variant.key} style={s.pairRow}>
                     <BufferedTextInput
-                      style={[s.input, { flex: 1.4 }]} placeholder={t('packName')}
+                      style={[s.input, { flex: 1.5 }]} placeholder={t('packName')}
                       placeholderTextColor={COLORS.muted}
                       value={variant.name}
                       onChangeText={(v) => dispatch(updateProductVariant({
                         productKey: editing.key, variantKey: variant.key, name: v,
+                      }))}
+                    />
+                    {/* How many stock units the pack holds. Without this the
+                        name and the arithmetic drift apart: renaming a pack of
+                        ten to "Box of 50" would still take ten off the rack. */}
+                    <BufferedTextInput
+                      style={[s.input, { flex: 0.8 }]} placeholder={t('unitsPerPack')}
+                      keyboardType="numeric" placeholderTextColor={COLORS.muted}
+                      value={variant.stockFactor ? String(variant.stockFactor) : ''}
+                      onChangeText={(v) => dispatch(updateProductVariant({
+                        productKey: editing.key,
+                        variantKey: variant.key,
+                        stockFactor: Math.max(0, Number(v) || 0),
                       }))}
                     />
                     <BufferedTextInput
@@ -768,7 +785,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
 
                 <TouchableOpacity
                   style={s.footerPrimary}
-                  onPress={() => { setEditing(null); persist(); }}
+                  onPress={() => { setEditingKey(null); persist(); }}
                 >
                   <Text style={s.footerPrimaryText}>{t('saveCatalogue')}</Text>
                 </TouchableOpacity>
@@ -788,7 +805,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                     haptics.heavy();
                     const key = editing.key;
                     setConfirmingDelete(false);
-                    setEditing(null);
+                    setEditingKey(null);
                     dispatch(removeProduct(key));
                     persist(products.filter((p) => p.key !== key));
                   }}
@@ -798,7 +815,7 @@ export default function ProductCatalogScreen({ navigation }: any) {
                   </Text>
                 </TouchableOpacity>
 
-                <TouchableOpacity style={s.ghostBtn} onPress={() => { haptics.light(); setEditing(null); }}>
+                <TouchableOpacity style={s.ghostBtn} onPress={() => { haptics.light(); setEditingKey(null); }}>
                   <Text style={s.ghostBtnText}>{t('done')}</Text>
                 </TouchableOpacity>
               </ScrollView>
@@ -1108,7 +1125,8 @@ const s = StyleSheet.create({
     borderTopWidth: 1, borderTopColor: COLORS.borderLight,
   },
   switchLabel: { fontSize: FONT_SIZE.md, fontWeight: '600', color: COLORS.black },
-  switchHint: { fontSize: FONT_SIZE.xs, color: COLORS.muted, marginTop: 2 },
+  switchHint: { fontSize: FONT_SIZE.xs, color: COLORS.muted, marginTop: 2, lineHeight: 16 },
+  packRowHint: { fontSize: FONT_SIZE.xs, color: COLORS.muted, marginBottom: SPACING.xs },
 
   dangerBtn: {
     borderWidth: 1.5, borderColor: COLORS.danger, borderRadius: BORDER_RADIUS.md,

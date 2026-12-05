@@ -133,15 +133,47 @@ describe('catalogue reducers', () => {
   });
 
   it('adds pack sizes to a single-rate product and collapses them back', () => {
+    // The bulb is ₹110 for one bulb, so switching to packs must keep ₹110 as
+    // the single rate. Reading the old rate as a pack rate would have priced
+    // one bulb at ₹11.
     let s = reducer(state(), setProductVarianted({ key: 'ledBulb9', varianted: true }));
     let product = s.products.find(p => p.key === 'ledBulb9')!;
     expect(product.variants).toHaveLength(2);
+    expect(product.variants![0]).toMatchObject({ key: 'single', price: 110, stockFactor: 1 });
+    expect(product.variants![1]).toMatchObject({ key: 'pack', price: 1100, stockFactor: 10 });
 
-    s = reducer(s, updateProductVariant({ productKey: 'ledBulb9', variantKey: 'box', price: 125 }));
+    s = reducer(s, updateProductVariant({ productKey: 'ledBulb9', variantKey: 'pack', price: 1000 }));
     s = reducer(s, setProductVarianted({ key: 'ledBulb9', varianted: false }));
     product = s.products.find(p => p.key === 'ledBulb9')!;
     expect(product.variants).toBeUndefined();
-    expect(product.price).toBe(125); // keeps the whole-pack rate
+    expect(product.price).toBe(110); // back to the rate for one
+  });
+
+  it('treats a pack with no size typed in as one unit', () => {
+    let s = reducer(state(), setProductVarianted({ key: 'ledBulb9', varianted: true }));
+    s = reducer(s, updateProductVariant({
+      productKey: 'ledBulb9', variantKey: 'pack', stockFactor: 0,
+    }));
+    const product = s.products.find(p => p.key === 'ledBulb9')!;
+    expect(stockUnitsForProduct(product, { 'ledBulb9::pack': 2 })).toBe(2);
+  });
+
+  it('names the single after the unit it is sold in', () => {
+    const s = reducer(state(), setProductVarianted({ key: 'cementBag', varianted: true }));
+    const product = s.products.find(p => p.key === 'cementBag')!;
+    expect(product.variants![0].name).toBe('1 bag');
+  });
+
+  it('takes the pack size from the units an admin types, not the name', () => {
+    let s = reducer(state(), setProductVarianted({ key: 'ledBulb9', varianted: true }));
+    s = reducer(s, updateProductVariant({
+      productKey: 'ledBulb9', variantKey: 'pack', name: 'Carton of 50', stockFactor: 50, price: 4800,
+    }));
+    const product = s.products.find(p => p.key === 'ledBulb9')!;
+    const pack = product.variants!.find(v => v.key === 'pack')!;
+    expect(pack.stockFactor).toBe(50);
+    // One carton must take 50 bulbs off the rack, not 10.
+    expect(stockUnitsForProduct(product, { 'ledBulb9::pack': 1 })).toBe(50);
   });
 });
 

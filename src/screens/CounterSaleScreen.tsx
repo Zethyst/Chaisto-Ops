@@ -367,6 +367,19 @@ export default function CounterSaleScreen({ navigation, route }: any) {
     }
   };
 
+  /**
+   * Takes some or all of a line back off the bill from the checkout sheet.
+   *
+   * An empty cart has nothing to pay for, so the sheet closes rather than
+   * sitting there with a ₹0 total and a live "Collect" button.
+   */
+  const dropLine = (key: string, by: number) => {
+    dispatch(removeFromCart({ key, by }));
+    const remaining = Object.entries(cart.lines)
+      .filter(([k, qty]) => (k === key ? qty - by > 0 : qty > 0));
+    if (!remaining.length) setCheckoutOpen(false);
+  };
+
   const confirmDiscard = () => {
     haptics.light();
     showAlert({
@@ -569,6 +582,24 @@ export default function CounterSaleScreen({ navigation, route }: any) {
                     <Text style={s.lineTotal}>₹{inr(line.qty * line.rate)}</Text>
                   </View>
                   <View style={s.lineDiscountRow}>
+                    {/* The quantity is correctable here too. Noticing a wrong
+                        count at the payment screen used to mean closing it,
+                        finding the product again and counting back down. */}
+                    <StepButton
+                      style={s.lineStep} textStyle={s.lineStepText} label="−"
+                      onPress={() => { haptics.light(); dropLine(key, 1); }}
+                    />
+                    <StepButton
+                      style={s.lineStep} textStyle={s.lineStepText} label="+"
+                      onPress={() => { haptics.light(); dispatch(addToCart({ key })); }}
+                    />
+                    <TouchableOpacity
+                      style={s.lineTakeOff}
+                      onPress={() => { haptics.medium(); dropLine(key, line.qty); }}
+                    >
+                      <Text style={s.lineTakeOffText}>{t('takeOff')}</Text>
+                    </TouchableOpacity>
+                    <View style={{ flex: 1 }} />
                     <Text style={s.lineDiscountLabel}>{t('lineDiscount')}</Text>
                     <BufferedTextInput
                       style={s.lineDiscountInput}
@@ -928,6 +959,14 @@ const s = StyleSheet.create({
   discountInput: { flex: 1, marginTop: 0, marginBottom: 0, minWidth: 80 },
   discountValue: { color: COLORS.success },
   lineName: { flex: 1, fontSize: FONT_SIZE.sm, color: COLORS.dark },
+  lineStep: {
+    width: 30, height: 30, borderRadius: BORDER_RADIUS.sm, borderWidth: 1,
+    borderColor: COLORS.border, backgroundColor: COLORS.white,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  lineStepText: { fontSize: FONT_SIZE.md, fontWeight: '800', color: COLORS.dark },
+  lineTakeOff: { paddingHorizontal: SPACING.sm, paddingVertical: 6 },
+  lineTakeOffText: { fontSize: FONT_SIZE.xs, fontWeight: '700', color: COLORS.danger },
   lineQty: { fontSize: FONT_SIZE.xs, color: COLORS.muted },
   lineTotal: { fontSize: FONT_SIZE.sm, fontWeight: '700', color: COLORS.black, minWidth: 64, textAlign: 'right' },
 

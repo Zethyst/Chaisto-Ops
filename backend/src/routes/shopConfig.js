@@ -142,7 +142,7 @@ router.patch('/:shopId', authenticate, [
   body('products.*.variants.*.key').optional().isString().trim().isLength({ min: 1, max: 20 }),
   body('products.*.variants.*.name').optional().isString().trim().isLength({ min: 1, max: 40 }),
   body('products.*.variants.*.price').optional().isFloat({ min: 0, max: 1000000 }),
-  body('products.*.variants.*.stockFactor').optional().isFloat({ min: 0, max: 1000 }),
+  body('products.*.variants.*.stockFactor').optional().isFloat({ min: 0, max: 10000 }),
 ], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });

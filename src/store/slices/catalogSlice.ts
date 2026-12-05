@@ -8,12 +8,21 @@ import { todayISO } from '../../utils/date';
 export { DEFAULT_PRODUCTS, packVariants };
 
 /**
- * Pack sizes a product can default to when an admin switches it to variant
- * pricing: loose, or the box it comes in.
+ * Pack sizes a product starts with when an admin switches it to pack pricing:
+ * one on its own, and a pack of ten.
+ *
+ * The single keeps the rate the product already had, because that rate is per
+ * the product's own unit — a ₹25 elbow is ₹25 for one elbow. The pack is ten
+ * times that until the admin types the real pack rate, which is the whole point
+ * of the feature: a pack usually works out cheaper per piece.
  */
-export const defaultVariantsForPrice = (unitPrice: number, perBox = 100): ProductVariant[] => [
-  { key: 'loose', name: 'Loose', price: Math.max(1, Math.round(unitPrice / perBox)), stockFactor: 1 / perBox },
-  { key: 'box', name: `Box of ${perBox}`, price: unitPrice, stockFactor: 1 },
+export const defaultVariantsForPrice = (
+  unitPrice: number,
+  unit: ProductUnit = 'piece',
+  perPack = 10,
+): ProductVariant[] => [
+  { key: 'single', name: `1 ${unitNoun(unit)}`, price: unitPrice, stockFactor: 1 },
+  { key: 'pack', name: `Pack of ${perPack}`, price: Math.round(unitPrice * perPack), stockFactor: perPack },
 ];
 
 /** What one of a product is called, for prices and counters that name a unit. */
@@ -66,7 +75,10 @@ export const getSellableUnits = (product: Product): SellableUnit[] => {
       variantName: v.name,
       sku: v.sku || product.sku,
       price: v.price,
-      stockFactor: v.stockFactor ?? 1,
+      // A pack that consumes nothing would sell without ever moving the stock
+      // figure, which is what an admin who clears the units field leaves
+      // behind. One of it counts as one until they type a real size.
+      stockFactor: v.stockFactor > 0 ? v.stockFactor : 1,
     }));
   }
   return [{ ...base, unitKey: product.key, price: product.price, stockFactor: 1 }];
@@ -454,12 +466,16 @@ const catalogSlice = createSlice({
       if (!product) return;
       product.varianted = action.payload.varianted;
       if (action.payload.varianted) {
-        if (!product.variants?.length) product.variants = defaultVariantsForPrice(product.price);
+        if (!product.variants?.length) {
+          product.variants = defaultVariantsForPrice(product.price, product.unit);
+        }
       } else {
-        // Collapse back to the whole-pack rate so revenue stays sensible
-        const whole = product.variants?.find((v) => v.stockFactor >= 1)
-          ?? product.variants?.[product.variants.length - 1];
-        if (whole) product.price = whole.price;
+        // Back to a single rate: keep what one stock unit costs, so the rate on
+        // the card, the margin and the stock valuation are the same figures
+        // they were a moment ago.
+        if (product.variants?.length) {
+          product.price = Math.round(pricePerStockUnit(product) * 100) / 100;
+        }
         delete product.variants;
       }
     },
