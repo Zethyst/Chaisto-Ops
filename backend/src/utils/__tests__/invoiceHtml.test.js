@@ -22,6 +22,47 @@ const shop = { name: 'Shri Ram Hardware', location: { address: 'Prayagraj' } };
 
 const render = (extra = {}) => renderInvoiceHtml(invoice, { ...shop, ...extra }, {}, {});
 
+/**
+ * What the badge says, and what colour it says it in.
+ *
+ * The wording always followed the status; the colour did not. A bill with
+ * ₹2,100 still owed on it carried the same calm brass badge as one paid in
+ * full, which is the one thing on a bill that must not be easy to misread.
+ */
+describe('payment status badge', () => {
+  const owed = { ...invoice, status: 'credit', payment: { credit: 420 }, amountPaid: 0, balanceDue: 420 };
+  const part = { ...invoice, status: 'partial', payment: { cash: 100, credit: 320 }, amountPaid: 100, balanceDue: 320 };
+
+  it('says a bill is paid', () => {
+    expect(render()).toContain('<span class="badge">PAID</span>');
+  });
+
+  it('says a bill is on udhaar, and marks it as owed', () => {
+    const html = renderInvoiceHtml(owed, shop, {}, {});
+    expect(html).toContain('<span class="badge due">ON CREDIT</span>');
+  });
+
+  it('distinguishes a part payment from one never collected', () => {
+    expect(renderInvoiceHtml(part, shop, {}, {})).toContain('<span class="badge part">PART PAID</span>');
+  });
+
+  it('prints the balance still due', () => {
+    expect(renderInvoiceHtml(owed, shop, {}, {})).toContain('Balance due');
+    expect(render()).not.toContain('Balance due');
+  });
+
+  it('keeps a cancelled bill red', () => {
+    const html = renderInvoiceHtml({ ...invoice, status: 'cancelled' }, shop, {}, {});
+    expect(html).toContain('<span class="badge cancelled">CANCELLED</span>');
+  });
+
+  it('gives the owed and cancelled badges a colour of their own', () => {
+    const html = render();
+    expect(html).toContain('.badge.due, .badge.cancelled { background: var(--danger-bg); color: var(--danger); }');
+    expect(html).toContain('.badge.part { background: var(--warn-bg); color: var(--warn); }');
+  });
+});
+
 describe('invoice signatures', () => {
   it('leaves the customer somewhere to sign', () => {
     expect(render()).toContain("Customer's Signature");

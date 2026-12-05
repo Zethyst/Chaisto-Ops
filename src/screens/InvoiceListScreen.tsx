@@ -17,8 +17,9 @@ import { haptics } from '../utils/haptics';
 
 type Range = 'today' | 'month' | 'due';
 
-// `partial` and `credit` are only ever read, never written: the shop stopped
-// selling on credit, but bills raised before that still carry the status.
+// Udhaar is a payment mode at the counter, so these are written as well as
+// read. Each gets a colour of its own: what is still owed must not look like
+// what has been collected.
 const STATUS_STYLE: Record<Invoice['status'], { label: string; bg: string; fg: string }> = {
   paid: { label: 'Paid', bg: COLORS.successBg, fg: COLORS.success },
   partial: { label: 'Part paid', bg: COLORS.warningBg, fg: COLORS.warning },

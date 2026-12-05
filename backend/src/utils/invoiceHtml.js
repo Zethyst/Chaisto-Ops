@@ -177,6 +177,7 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
     ? shop.signatureUrl
     : '';
   const cancelled = invoice.status === 'cancelled';
+  const badgeClass = { partial: ' part', credit: ' due', cancelled: ' cancelled' }[invoice.status] || '';
   const customer = invoice.customer || {};
 
   const taxLines = invoice.interState
@@ -194,6 +195,7 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
   :root {
     --ink: #1a1a1a; --muted: #5f5e5a; --line: #d3d1c7;
     --brand: #8b5e1a; --brand-bg: #fbf6ee; --danger: #e24b4a;
+    --warn: #b06d10; --warn-bg: #fdf3e3; --danger-bg: #fcebeb;
   }
   * { box-sizing: border-box; }
   body {
@@ -227,7 +229,11 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
     font-size: 11px; font-weight: 800; letter-spacing: .6px;
     background: var(--brand-bg); color: var(--brand);
   }
-  .badge.cancelled { background: #fcebeb; color: var(--danger); }
+  /* Money still owed is the one thing on a bill that has to be impossible to
+     miss. Left in the same calm brass as PAID, "ON CREDIT" read as a receipt
+     to anyone glancing at it — including the customer who owes it. */
+  .badge.part { background: var(--warn-bg); color: var(--warn); }
+  .badge.due, .badge.cancelled { background: var(--danger-bg); color: var(--danger); }
 
   .rule { height: 2px; background: var(--brand); margin: 14px 0 0; opacity: .85; }
 
@@ -379,7 +385,7 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
         ${gstin ? 'Tax Invoice' : 'Invoice'}
         <div class="doc-no">${esc(invoice.invoiceNo)}</div>
         <div class="shop-meta">${esc(invoice.date)}</div>
-        <span class="badge${cancelled ? ' cancelled' : ''}">${esc(STATUS_LABEL[invoice.status] || invoice.status)}</span>
+        <span class="badge${badgeClass}">${esc(STATUS_LABEL[invoice.status] || invoice.status)}</span>
       </div>
     </header>
     <div class="rule"></div>
