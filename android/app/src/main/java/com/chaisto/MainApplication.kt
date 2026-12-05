@@ -15,8 +15,9 @@ class MainApplication : Application(), ReactApplication {
       object : DefaultReactNativeHost(this@MainApplication) {
         override fun getPackages(): List<ReactPackage> =
             PackageList(this@MainApplication).packages.apply {
-              // Packages that cannot be autolinked yet can be added manually here, for example:
-              // add(MyReactNativePackage())
+              // Turning the invoice page into a PDF. Lives in this app rather
+              // than in a dependency: see HtmlToPdfModule.
+              add(com.chaisto.htmlpdf.HtmlToPdfPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"

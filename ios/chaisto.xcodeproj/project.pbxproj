@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
+		75A350B0DE874BA1E7B6A01D /* HtmlToPdf.m in Sources */ = {isa = PBXBuildFile; fileRef = 211CFF4F5D3BB980F2319D17 /* HtmlToPdf.m */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
 		8780EB112FF052A43EEE6952 /* Pods_chaisto.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ADF631A60C2A5372BBCA2433 /* Pods_chaisto.framework */; };
 		ACFBF2232FC46BD800ED335A /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = ACFBF2222FC46BD800ED335A /* GoogleService-Info.plist */; };
@@ -22,6 +23,7 @@
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = chaisto/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = chaisto/Info.plist; sourceTree = "<group>"; };
 		13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = PrivacyInfo.xcprivacy; path = chaisto/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		211CFF4F5D3BB980F2319D17 /* HtmlToPdf.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; name = HtmlToPdf.m; path = chaisto/HtmlToPdf.m; sourceTree = "<group>"; };
 		3B4392A12AC88292D35C810B /* Pods-chaisto.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-chaisto.debug.xcconfig"; path = "Target Support Files/Pods-chaisto/Pods-chaisto.debug.xcconfig"; sourceTree = "<group>"; };
 		5709B34CF0A7D63546082F79 /* Pods-chaisto.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-chaisto.release.xcconfig"; path = "Target Support Files/Pods-chaisto/Pods-chaisto.release.xcconfig"; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = chaisto/LaunchScreen.storyboard; sourceTree = "<group>"; };
@@ -57,6 +59,7 @@
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
+				211CFF4F5D3BB980F2319D17 /* HtmlToPdf.m */,
 			);
 			name = chaisto;
 			sourceTree = "<group>";
@@ -283,6 +286,7 @@
 			files = (
 				B7E71D042C21005200CA0006 /* AppDelegate.mm in Sources */,
 				B7E71D082C21005200CA0008 /* main.m in Sources */,
+				75A350B0DE874BA1E7B6A01D /* HtmlToPdf.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

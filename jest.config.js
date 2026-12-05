@@ -14,5 +14,7 @@ module.exports = {
       '@react-native-async-storage/async-storage/jest/async-storage-mock',
     '^react-native-device-info$':
       'react-native-device-info/jest/react-native-device-info-mock',
+    // It reaches for its native module as soon as it is imported; see the mock.
+    '^react-native-share$': '<rootDir>/__mocks__/react-native-share.js',
   },
 };

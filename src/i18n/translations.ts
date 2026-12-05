@@ -119,6 +119,7 @@ export const translations = {
     newSale: 'New sale',
     printBill: 'Print / Save as PDF',
     sendToCustomer: 'Send to customer',
+    preparingBill: 'Preparing the bill…',
 
     // ── Hardware shop screens ──────────────────────────────────────────────────
     statusActive: 'Active',
@@ -615,6 +616,7 @@ export const translations = {
     newSale: 'नई बिक्री',
     printBill: 'प्रिंट / PDF सेव करें',
     sendToCustomer: 'ग्राहक को भेजें',
+    preparingBill: 'बिल तैयार हो रहा है…',
 
     // ── Hardware shop screens ──────────────────────────────────────────────────
     statusActive: 'चालू',

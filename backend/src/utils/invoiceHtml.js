@@ -164,8 +164,11 @@ function paymentRows(invoice) {
  * @param {object} shop    - { name, location: { address }, phone, gstin }
  * @param {object} config  - the shop's ShopConfig (gstin, invoiceFooter, …)
  * @param {object} brand   - fallback identity when the shop has not set its own
+ * @param {object} opts    - { embed } drops the toolbar and its script, for a
+ *                           page that is being rendered to PDF rather than read
  */
-function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
+function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}, opts = {}) {
+  const embed = !!opts.embed;
   const shopName = shop.name || brand.name || 'Shri Ram Hardware';
   const address = shop.location?.address || brand.addressLine || '';
   const phone = shop.phone || brand.phone || '';
@@ -323,6 +326,10 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
   body.thermal .terms { display: block; text-align: center; }
   body.thermal .signs { display: none; }
 
+  ${embed ? `
+  body { background: #fff; padding: 0; }
+  .sheet { box-shadow: none; max-width: none; padding: 0; border-radius: 0; }
+  ` : ''}
   @media print {
     body { background: #fff; padding: 0; }
     .toolbar { display: none !important; }
@@ -363,12 +370,12 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
 </style>
 </head>
 <body>
-  <div class="toolbar">
+  ${embed ? '' : `<div class="toolbar">
     <button type="button" id="btn-print">Print / Save as PDF</button>
     <button type="button" class="ghost" id="btn-thermal">
       Toggle 80mm receipt
     </button>
-  </div>
+  </div>`}
 
   <div class="sheet">
     <header>
@@ -472,12 +479,12 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
       </div>
     </div>
   </div>
-<script nonce="${esc(config.cspNonce || '')}">
+${embed ? '' : `<script nonce="${esc(config.cspNonce || '')}">
   document.getElementById('btn-print')
     .addEventListener('click', function () { window.print(); });
   document.getElementById('btn-thermal')
     .addEventListener('click', function () { document.body.classList.toggle('thermal'); });
-</script>
+</script>`}
 </body>
 </html>`;
 }

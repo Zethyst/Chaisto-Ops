@@ -525,6 +525,11 @@ router.get('/:id/print', async (req, res) => {
     // request nonce and a policy of its own, no looser than the default.
     const cspNonce = require('crypto').randomBytes(16).toString('base64');
 
+    // `?embed=1` is the phone asking for the page to turn into a PDF, not to
+    // read: no toolbar, no script, and the sheet flat on the paper rather than
+    // floating on a grey background with a shadow.
+    const embed = req.query.embed === '1';
+
     res
       .type('html')
       // It carries a customer's name and phone number, so no shared cache keeps it.
@@ -541,7 +546,8 @@ router.get('/:id/print', async (req, res) => {
         "frame-ancestors 'none'",
       ].join('; '))
       .send(renderInvoiceHtml(
-        invoice.toObject(), shop || {}, { ...(config ? config.toObject() : {}), cspNonce }, BRAND));
+        invoice.toObject(), shop || {}, { ...(config ? config.toObject() : {}), cspNonce },
+        BRAND, { embed }));
   } catch (err) {
     console.error('[invoices] print failed', err);
     res.status(500).type('html').send('<h1>Could not render this invoice</h1>');

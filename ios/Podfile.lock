@@ -981,23 +981,9 @@ PODS:
   - React-Mapbuffer (0.73.4):
     - glog
     - React-debug
-  - react-native-camera (4.2.1):
-    - React-Core
-    - react-native-camera/RCT (= 4.2.1)
-    - react-native-camera/RN (= 4.2.1)
-  - react-native-camera/RCT (4.2.1):
-    - React-Core
-  - react-native-camera/RN (4.2.1):
-    - React-Core
-  - react-native-geolocation (3.4.0):
-    - glog
-    - RCT-Folly (= 2022.05.16.00)
-    - React-Core
   - react-native-image-picker (8.2.1):
     - glog
     - RCT-Folly (= 2022.05.16.00)
-    - React-Core
-  - react-native-maps (1.10.2):
     - React-Core
   - react-native-netinfo (11.5.2):
     - React-Core
@@ -1171,11 +1157,6 @@ PODS:
     - React-logger (= 0.73.4)
     - React-perflogger (= 0.73.4)
   - RecaptchaInterop (100.0.0)
-  - RNBackgroundFetch (4.4.2):
-    - glog
-    - RCT-Folly (= 2022.05.16.00)
-    - React-Core
-    - TSBackgroundFetch (~> 4.1.0)
   - RNCAsyncStorage (1.24.0):
     - React-Core
   - RNDeviceInfo (11.1.0):
@@ -1197,8 +1178,6 @@ PODS:
     - RCT-Folly (= 2022.05.16.00)
     - React-Core
   - RNKeychain (8.2.0):
-    - React-Core
-  - RNPermissions (4.1.5):
     - React-Core
   - RNReactNativeHapticFeedback (3.0.0):
     - glog
@@ -1232,6 +1211,10 @@ PODS:
     - RCT-Folly (= 2022.05.16.00)
     - React-Core
     - React-RCTImage
+  - RNShare (12.3.1):
+    - glog
+    - RCT-Folly (= 2022.05.16.00)
+    - React-Core
   - RNSVG (14.2.0):
     - React-Core
   - RNVectorIcons (10.3.0):
@@ -1239,7 +1222,6 @@ PODS:
     - RCT-Folly (= 2022.05.16.00)
     - React-Core
   - SocketRocket (0.6.1)
-  - TSBackgroundFetch (4.1.1)
   - Yoga (1.14.0)
 
 DEPENDENCIES:
@@ -1275,10 +1257,7 @@ DEPENDENCIES:
   - React-jsinspector (from `../node_modules/react-native/ReactCommon/jsinspector-modern`)
   - React-logger (from `../node_modules/react-native/ReactCommon/logger`)
   - React-Mapbuffer (from `../node_modules/react-native/ReactCommon`)
-  - react-native-camera (from `../node_modules/react-native-camera`)
-  - "react-native-geolocation (from `../node_modules/@react-native-community/geolocation`)"
   - react-native-image-picker (from `../node_modules/react-native-image-picker`)
-  - react-native-maps (from `../node_modules/react-native-maps`)
   - "react-native-netinfo (from `../node_modules/@react-native-community/netinfo`)"
   - react-native-safe-area-context (from `../node_modules/react-native-safe-area-context`)
   - React-nativeconfig (from `../node_modules/react-native/ReactCommon`)
@@ -1301,7 +1280,6 @@ DEPENDENCIES:
   - React-runtimescheduler (from `../node_modules/react-native/ReactCommon/react/renderer/runtimescheduler`)
   - React-utils (from `../node_modules/react-native/ReactCommon/react/utils`)
   - ReactCommon/turbomodule/core (from `../node_modules/react-native/ReactCommon`)
-  - RNBackgroundFetch (from `../node_modules/react-native-background-fetch`)
   - "RNCAsyncStorage (from `../node_modules/@react-native-async-storage/async-storage`)"
   - RNDeviceInfo (from `../node_modules/react-native-device-info`)
   - "RNFBApp (from `../node_modules/@react-native-firebase/app`)"
@@ -1309,10 +1287,10 @@ DEPENDENCIES:
   - "RNFBMessaging (from `../node_modules/@react-native-firebase/messaging`)"
   - RNGestureHandler (from `../node_modules/react-native-gesture-handler`)
   - RNKeychain (from `../node_modules/react-native-keychain`)
-  - RNPermissions (from `../node_modules/react-native-permissions`)
   - RNReactNativeHapticFeedback (from `../node_modules/react-native-haptic-feedback`)
   - RNReanimated (from `../node_modules/react-native-reanimated`)
   - RNScreens (from `../node_modules/react-native-screens`)
+  - RNShare (from `../node_modules/react-native-share`)
   - RNSVG (from `../node_modules/react-native-svg`)
   - RNVectorIcons (from `../node_modules/react-native-vector-icons`)
   - Yoga (from `../node_modules/react-native/ReactCommon/yoga`)
@@ -1336,7 +1314,6 @@ SPEC REPOS:
     - PromisesObjC
     - RecaptchaInterop
     - SocketRocket
-    - TSBackgroundFetch
 
 EXTERNAL SOURCES:
   boost:
@@ -1396,14 +1373,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon/logger"
   React-Mapbuffer:
     :path: "../node_modules/react-native/ReactCommon"
-  react-native-camera:
-    :path: "../node_modules/react-native-camera"
-  react-native-geolocation:
-    :path: "../node_modules/@react-native-community/geolocation"
   react-native-image-picker:
     :path: "../node_modules/react-native-image-picker"
-  react-native-maps:
-    :path: "../node_modules/react-native-maps"
   react-native-netinfo:
     :path: "../node_modules/@react-native-community/netinfo"
   react-native-safe-area-context:
@@ -1448,8 +1419,6 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon/react/utils"
   ReactCommon:
     :path: "../node_modules/react-native/ReactCommon"
-  RNBackgroundFetch:
-    :path: "../node_modules/react-native-background-fetch"
   RNCAsyncStorage:
     :path: "../node_modules/@react-native-async-storage/async-storage"
   RNDeviceInfo:
@@ -1464,14 +1433,14 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-gesture-handler"
   RNKeychain:
     :path: "../node_modules/react-native-keychain"
-  RNPermissions:
-    :path: "../node_modules/react-native-permissions"
   RNReactNativeHapticFeedback:
     :path: "../node_modules/react-native-haptic-feedback"
   RNReanimated:
     :path: "../node_modules/react-native-reanimated"
   RNScreens:
     :path: "../node_modules/react-native-screens"
+  RNShare:
+    :path: "../node_modules/react-native-share"
   RNSVG:
     :path: "../node_modules/react-native-svg"
   RNVectorIcons:
@@ -1523,10 +1492,7 @@ SPEC CHECKSUMS:
   React-jsinspector: 9ac353eccf6ab54d1e0a33862ba91221d1e88460
   React-logger: 5295f5eac9d7624fe9a33a473442d8f4c1074197
   React-Mapbuffer: fc85d5504aacbc2d0368d6d5f9539305ba91ae2b
-  react-native-camera: 079d80421f0572d6b4e836908114d614d0adb553
-  react-native-geolocation: d04d6bda14b4c81cd5c356e4474311f800bb900e
   react-native-image-picker: 959b4711d0fbd8365890bced7814639eb447579d
-  react-native-maps: d645f51ea56a86b32a0595272afbbbf3ba96aa03
   react-native-netinfo: 387c95161b1971d0b2acd61f5ecf394c8fd3fb95
   react-native-safe-area-context: 758e894ca5a9bd1868d2a9cfbca7326a2b6bf9dc
   React-nativeconfig: ca8b90c736cf3be019cb332ca42d93dd95b32e05
@@ -1550,7 +1516,6 @@ SPEC CHECKSUMS:
   React-utils: 201726c84e04873d5b9f8346c2df869689a9c966
   ReactCommon: d06ab6d9d75adc94cfd4c0b819883f1111b6f6dd
   RecaptchaInterop: 7d1a4a01a6b2cb1610a47ef3f85f0c411434cb21
-  RNBackgroundFetch: a99558a1038672e72e4aaa898e10ec63d7318017
   RNCAsyncStorage: b6410dead2732b5c72a7fdb1ecb5651bbcf4674b
   RNDeviceInfo: 900bd20e1fd3bfd894e7384cc4a83880c0341bd3
   RNFBApp: 3cbad248e866e6c5d753612446ffc48f6ac3be3a
@@ -1558,14 +1523,13 @@ SPEC CHECKSUMS:
   RNFBMessaging: 7d5016a17a2e62e66b3c92ffdf4851249c06e9c0
   RNGestureHandler: a6ccbb4c41e7f54cd6df69c14aa985db06cb000c
   RNKeychain: bbe2f6d5cc008920324acb49ef86ccc03d3b38e4
-  RNPermissions: 4f7b81b0d457c8ec4e892cc36ef2376734a4b22c
   RNReactNativeHapticFeedback: cfcef0e7591cef147e5ae16a9d7b286278360b1d
   RNReanimated: cfacd9e74eb876f089c5f6f0152fe440d58b5769
   RNScreens: b8cead5eb79b58d78348094d62f154ffd163361d
+  RNShare: 6da6db8e7cb3ef4a216668d059fc4d77565bc6fb
   RNSVG: 043f603fc70d48d289bc3f2ceedbb05ce2636f5c
   RNVectorIcons: 433d2e7249acbcd2921118a2ea5f254cba798d31
   SocketRocket: f32cd54efbe0f095c4d7594881e52619cfe80b17
-  TSBackgroundFetch: 18918b6449a1e3f01eb0f5b44d6d79ce6160a5a5
   Yoga: 1b901a6d6eeba4e8a2e8f308f708691cdb5db312
 
 PODFILE CHECKSUM: 5fc14e55f150dacc3f2a7da3bd15865850c4a067

@@ -63,6 +63,34 @@ describe('payment status badge', () => {
   });
 });
 
+/**
+ * `embed=1` is the phone asking for the page so it can turn it into a PDF.
+ * What belongs on a screen — the print button, the receipt toggle, the grey
+ * surround and the shadow under the sheet — is furniture on paper.
+ */
+describe('embedded for a PDF', () => {
+  const embedded = () => renderInvoiceHtml(invoice, shop, {}, {}, { embed: true });
+
+  it('drops the toolbar', () => {
+    expect(render()).toContain('Print / Save as PDF');
+    expect(embedded()).not.toContain('Print / Save as PDF');
+  });
+
+  it('drops the script, so the page needs no JavaScript at all', () => {
+    expect(embedded()).not.toContain('<script');
+  });
+
+  it('lays the sheet flat on the paper', () => {
+    expect(embedded()).toContain('.sheet { box-shadow: none; max-width: none;');
+  });
+
+  it('still carries the bill itself', () => {
+    const html = embedded();
+    expect(html).toContain('Cement (50kg bag)');
+    expect(html).toContain('Authorised Signatory');
+  });
+});
+
 describe('invoice signatures', () => {
   it('leaves the customer somewhere to sign', () => {
     expect(render()).toContain("Customer's Signature");

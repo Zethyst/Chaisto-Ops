@@ -40,6 +40,8 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Building the PDF takes a moment; the button has to say so. */
+  const [sending, setSending] = useState(false);
 
 
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -260,9 +262,26 @@ export default function InvoiceDetailScreen({ route, navigation }: any) {
         </TouchableOpacity>
         <TouchableOpacity
           style={s.secondaryBtn}
-          onPress={() => { haptics.light(); invoiceService.share(invoice, user?.shopName); }}
+          disabled={sending}
+          onPress={async () => {
+            haptics.light();
+            setSending(true);
+            try {
+              const sent = await invoiceService.share(invoice, user?.shopName);
+              if (!sent.attached) {
+                showAlert({
+                  title: 'Sent as a link',
+                  message: 'The bill could not be turned into a PDF on this phone, so the link went instead.',
+                });
+              }
+            } finally {
+              setSending(false);
+            }
+          }}
         >
-          <Text style={s.secondaryBtnText}>{t('sendToCustomer')}</Text>
+          <Text style={s.secondaryBtnText}>
+            {sending ? t('preparingBill') : t('sendToCustomer')}
+          </Text>
         </TouchableOpacity>
 
         {invoice.balanceDue > 0 && !cancelled && (
