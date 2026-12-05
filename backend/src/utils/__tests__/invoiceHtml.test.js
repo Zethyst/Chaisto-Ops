@@ -68,10 +68,19 @@ describe('invoice signatures', () => {
     expect(render()).toContain("Customer's Signature");
   });
 
-  it('signs for the shop by name', () => {
+  it('labels the shop\u2019s line', () => {
+    expect(render()).toContain('Authorised Signatory');
+  });
+
+  /**
+   * The shop's name is the largest thing on the page already. Repeating it in
+   * bold over the signature said nothing the header had not.
+   */
+  it('does not repeat the shop name over the signature', () => {
     const html = render();
-    expect(html).toContain('For Shri Ram Hardware');
-    expect(html).toContain('Authorised Signatory');
+    expect(html).not.toContain('For Shri Ram Hardware');
+    const signs = html.slice(html.indexOf('<div class="signs'));
+    expect(signs).not.toContain('Shri Ram Hardware');
   });
 
   it('prints the uploaded signature above the rule', () => {

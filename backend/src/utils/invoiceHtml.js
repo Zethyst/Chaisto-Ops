@@ -293,7 +293,6 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
     display: flex; justify-content: space-between; align-items: flex-end; gap: 24px;
   }
   .sign { font-size: 11px; color: var(--muted); text-align: center; min-width: 170px; }
-  .sign .for { font-weight: 700; color: var(--ink); font-size: 12px; margin-bottom: 2px; }
   /* The ink itself, when the shop has uploaded a scan of it. It sits on the
      rule rather than above it, the way a signature does on paper. */
   .sign .ink { display: block; height: 46px; margin: 0 auto; max-width: 190px; object-fit: contain; }
@@ -460,7 +459,6 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
 
     <div class="signs hide-thermal">
       <div class="sign">
-        <div class="for">&nbsp;</div>
         <div class="line"></div>
         Customer's Signature
       </div>
@@ -468,7 +466,6 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
         Computer-generated invoice.<br>Retain for your records.
       </div>
       <div class="sign">
-        <div class="for">For ${esc(shopName)}</div>
         ${signatureUrl ? `<img class="ink" src="${esc(signatureUrl)}" alt="">` : ''}
         <div class="line"></div>
         Authorised Signatory
