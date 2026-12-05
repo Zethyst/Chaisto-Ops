@@ -14,6 +14,12 @@ const shopSchema = new mongoose.Schema({
   // Printed in the invoice header; the shop's config can override the GSTIN.
   phone: { type: String, default: '' },
   gstin: { type: String, default: '', uppercase: true, trim: true },
+  /**
+   * A scan of the shop's signature or rubber stamp, printed above the
+   * "Authorised Signatory" rule on an invoice. Hosted, not stored here — the
+   * same Cloudinary folder the product photos go to.
+   */
+  signatureUrl: { type: String, default: '' },
 }, { timestamps: true });
 
 const Shop = mongoose.model('Shop', shopSchema);

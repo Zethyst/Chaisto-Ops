@@ -171,6 +171,11 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
   const phone = shop.phone || brand.phone || '';
   const gstin = config.gstin || shop.gstin || brand.gstin || '';
   const footer = config.invoiceFooter || '';
+  // Only an https image is printed. The src is interpolated into the page, and
+  // the page is served to whoever holds the share link.
+  const signatureUrl = /^https:\/\//i.test(String(shop.signatureUrl || ''))
+    ? shop.signatureUrl
+    : '';
   const cancelled = invoice.status === 'cancelled';
   const customer = invoice.customer || {};
 
@@ -271,10 +276,26 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
   .tax-table thead th { font-size: 10px; }
   .tax-table td { font-size: 12px; padding: 6px 7px; }
 
-  .terms { margin-top: 20px; display: flex; justify-content: space-between; gap: 24px; align-items: flex-end; }
-  .terms p { margin: 0; font-size: 11px; color: var(--muted); max-width: 440px; }
-  .sign { text-align: center; font-size: 11px; color: var(--muted); }
-  .sign .line { width: 170px; border-top: 1px solid var(--line); margin-bottom: 4px; padding-top: 34px; }
+  .terms { margin-top: 20px; font-size: 11px; color: var(--muted); }
+  .terms p { margin: 0; max-width: 440px; }
+
+  /* Three columns along the foot of the sheet: where the customer signs,
+     the shop's own terms, and where the shop signs. Spaced apart rather
+     than stacked so a signature has somewhere to go on a printed copy. */
+  .signs {
+    margin-top: 26px; padding-top: 10px; border-top: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 24px;
+  }
+  .sign { font-size: 11px; color: var(--muted); text-align: center; min-width: 170px; }
+  .sign .for { font-weight: 700; color: var(--ink); font-size: 12px; margin-bottom: 2px; }
+  /* The ink itself, when the shop has uploaded a scan of it. It sits on the
+     rule rather than above it, the way a signature does on paper. */
+  .sign .ink { display: block; height: 46px; margin: 0 auto; max-width: 190px; object-fit: contain; }
+  /* The rule is the line signed on, so the empty space goes above it and the
+     label sits just below. A scan, when there is one, fills that space. */
+  .sign .line { width: 100%; margin-top: 46px; border-top: 1px solid var(--line); padding-top: 5px; }
+  .sign .ink + .line { margin-top: 0; }
+  .sign-note { flex: 1; text-align: center; font-size: 10.5px; line-height: 1.5; }
   .cancel-note {
     margin-top: 14px; padding: 9px 12px; border-radius: 6px;
     background: #fcebeb; color: var(--danger); font-size: 12.5px; font-weight: 600;
@@ -295,7 +316,7 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
   body.thermal .foot-left { margin-bottom: 10px; }
   body.thermal thead th, body.thermal tbody td { padding: 4px 2px; font-size: 11px; }
   body.thermal .terms { display: block; text-align: center; }
-  body.thermal .sign { display: none; }
+  body.thermal .signs { display: none; }
 
   @media print {
     body { background: #fff; padding: 0; }
@@ -316,6 +337,13 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
     .doc-title { text-align: left; margin-top: 12px; }
     .shop-meta { max-width: none; }
     .foot-right, .party, .sign { margin-top: 12px; }
+    /* A phone cannot hold three columns side by side, and a signature
+       block is only ever used on a printed copy anyway. */
+    .signs { display: block; text-align: center; }
+    .sign { margin: 0 auto; }
+    /* Nobody signs a phone screen, so the room left to do it shrinks. */
+    .sign .line { margin-top: 24px; }
+    .sign-note { margin: 14px 0; }
     table { font-size: 12px; }
     thead th, tbody td { padding: 7px 4px; }
 
@@ -422,11 +450,22 @@ function renderInvoiceHtml(invoice, shop = {}, config = {}, brand = {}) {
       This invoice was cancelled${invoice.cancelReason ? ` — ${esc(invoice.cancelReason)}` : ''}.
     </div>` : ''}
 
-    <div class="terms">
-      <p>${esc(footer)}</p>
-      <div class="sign hide-thermal">
+    ${footer ? `<div class="terms"><p>${esc(footer)}</p></div>` : ''}
+
+    <div class="signs hide-thermal">
+      <div class="sign">
+        <div class="for">&nbsp;</div>
         <div class="line"></div>
-        For ${esc(shopName)}
+        Customer's Signature
+      </div>
+      <div class="sign-note">
+        Computer-generated invoice.<br>Retain for your records.
+      </div>
+      <div class="sign">
+        <div class="for">For ${esc(shopName)}</div>
+        ${signatureUrl ? `<img class="ink" src="${esc(signatureUrl)}" alt="">` : ''}
+        <div class="line"></div>
+        Authorised Signatory
       </div>
     </div>
   </div>

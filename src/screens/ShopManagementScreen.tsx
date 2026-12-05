@@ -3,12 +3,13 @@ import { useLanguage } from '../i18n';
 import {
   TextInputProps,
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, Modal, ActivityIndicator, Switch, RefreshControl,
+  TextInput, Modal, ActivityIndicator, Switch, RefreshControl, Image,
 } from 'react-native';
 import { showAlert } from '../components/AppAlert';
 import { authService } from '../services/authService';
-import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, SHADOWS } from '../constants';
+import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, SHADOWS, CLOUDINARY_CONFIG } from '../constants';
 import { haptics } from '../utils/haptics';
+import { pickImage, uploadToCloudinary, uploadErrorMessage } from '../services/imageUpload';
 
 interface Shop {
   id: string;
@@ -18,10 +19,14 @@ interface Shop {
   longitude?: number;
   phone?: string;
   gstin?: string;
+  /** Hosted scan of the signature printed above "Authorised Signatory". */
+  signatureUrl?: string;
   isActive?: boolean;
 }
 
-const EMPTY_FORM = { name: '', address: '', latitude: '', longitude: '', phone: '', gstin: '' };
+const EMPTY_FORM = {
+  name: '', address: '', latitude: '', longitude: '', phone: '', gstin: '', signatureUrl: '',
+};
 
 export default function ShopManagementScreen() {
   const { t } = useLanguage();
@@ -34,6 +39,10 @@ export default function ShopManagementScreen() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const [form, setForm] = useState(EMPTY_FORM);
+  // The signature upload reports in the sheet, not through an alert: this is
+  // a Modal, and iOS drops an alert raised from inside one.
+  const [sigBusy, setSigBusy] = useState(false);
+  const [sigError, setSigError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -54,6 +63,7 @@ export default function ShopManagementScreen() {
     setEditingShop(null);
     setForm(EMPTY_FORM);
     setFormError(null);
+    setSigError(null);
     setShowModal(true);
   };
 
@@ -67,8 +77,10 @@ export default function ShopManagementScreen() {
       longitude: shop.longitude != null ? String(shop.longitude) : '',
       phone: shop.phone ?? '',
       gstin: shop.gstin ?? '',
+      signatureUrl: shop.signatureUrl ?? '',
     });
     setFormError(null);
+    setSigError(null);
     setShowModal(true);
   };
 
@@ -92,6 +104,8 @@ export default function ShopManagementScreen() {
         longitude: Number(form.longitude),
         phone: form.phone.trim() || undefined,
         gstin: form.gstin.trim().toUpperCase() || undefined,
+        // Sent even when empty — that is how a signature is taken off again.
+        signatureUrl: form.signatureUrl,
       };
       if (editingShop) {
         await authService.updateShop(editingShop.id, payload);
@@ -112,6 +126,36 @@ export default function ShopManagementScreen() {
     } finally {
       setSaving(false);
     }
+  };
+
+  /**
+   * Photograph or pick the signature, upload it, and keep the hosted URL on
+   * the form. It is saved with the rest of the shop, so backing out of the
+   * sheet leaves the old one in place.
+   */
+  const pickSignature = (source: 'camera' | 'gallery') => {
+    haptics.light();
+    setSigError(null);
+    pickImage(
+      source,
+      async (uri) => {
+        setSigBusy(true);
+        try {
+          const url = await uploadToCloudinary(uri, {
+            folder: `${CLOUDINARY_CONFIG.FOLDER}/signatures`,
+            fileName: 'signature.jpg',
+          });
+          haptics.success();
+          setField('signatureUrl', url);
+        } catch (err: any) {
+          haptics.error();
+          setSigError(`Could not upload: ${uploadErrorMessage(err)}`);
+        } finally {
+          setSigBusy(false);
+        }
+      },
+      (message) => { haptics.error(); setSigError(message); },
+    );
   };
 
   const toggleActive = (shop: Shop) => {
@@ -265,6 +309,56 @@ export default function ShopManagementScreen() {
               hint="Printed on every bill, and decides CGST/SGST against the customer's state"
             />
 
+            {/* ── Signature printed on the invoice ─────────────────────── */}
+            <View style={styles.fieldWrap}>
+              <Text style={styles.fieldLabel}>Signature on invoices</Text>
+              <View style={styles.sigRow}>
+                {form.signatureUrl ? (
+                  <Image
+                    source={{ uri: form.signatureUrl }}
+                    style={styles.sigPreview}
+                    resizeMode="contain"
+                  />
+                ) : (
+                  <View style={[styles.sigPreview, styles.sigEmpty]}>
+                    <Text style={styles.sigEmptyText}>✍️</Text>
+                  </View>
+                )}
+                <View style={{ flex: 1 }}>
+                  {/* Camera and gallery get a button each. Offering the choice
+                      in an alert first would put one modal inside another,
+                      which iOS will not present. */}
+                  {sigBusy ? (
+                    <View style={styles.sigBtn}>
+                      <ActivityIndicator size="small" color={COLORS.primary} />
+                    </View>
+                  ) : (
+                    <View style={styles.sigBtnRow}>
+                      <TouchableOpacity style={styles.sigBtn} onPress={() => pickSignature('camera')}>
+                        <Text style={styles.sigBtnText}>📷 Photo</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.sigBtn} onPress={() => pickSignature('gallery')}>
+                        <Text style={styles.sigBtnText}>🖼 Gallery</Text>
+                      </TouchableOpacity>
+                      {!!form.signatureUrl && (
+                        <TouchableOpacity
+                          style={styles.sigBtn}
+                          onPress={() => { haptics.light(); setField('signatureUrl', ''); }}
+                        >
+                          <Text style={[styles.sigBtnText, { color: COLORS.danger }]}>✕</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
+                </View>
+              </View>
+              <Text style={styles.fieldHint}>
+                Sign a blank sheet of paper and photograph it, or use the shop's stamp.
+                It prints above "Authorised Signatory". Leave it empty to sign by hand.
+              </Text>
+              {!!sigError && <Text style={styles.sigError}>{sigError}</Text>}
+            </View>
+
             <TouchableOpacity
               style={[styles.saveBtn, saving && { opacity: 0.6 }]}
               onPress={handleSave}
@@ -396,6 +490,21 @@ const styles = StyleSheet.create({
     color: COLORS.black, backgroundColor: COLORS.surface,
   },
   fieldHint: { fontSize: FONT_SIZE.xs, color: COLORS.muted, marginTop: 4 },
+  sigRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
+  sigPreview: {
+    width: 108, height: 56, borderRadius: BORDER_RADIUS.sm,
+    borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.white,
+  },
+  sigEmpty: { alignItems: 'center', justifyContent: 'center' },
+  sigEmptyText: { fontSize: 22 },
+  sigBtnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs },
+  sigBtn: {
+    paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm,
+    borderRadius: BORDER_RADIUS.sm, borderWidth: 1, borderColor: COLORS.border,
+    backgroundColor: COLORS.white,
+  },
+  sigBtnText: { fontSize: FONT_SIZE.xs, fontWeight: '700', color: COLORS.dark },
+  sigError: { fontSize: FONT_SIZE.xs, color: COLORS.danger, marginTop: 6 },
   coordRow: { flexDirection: 'row' },
   coordHint: {
     backgroundColor: COLORS.primaryBg, borderRadius: BORDER_RADIUS.md,

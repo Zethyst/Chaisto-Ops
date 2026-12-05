@@ -14,6 +14,9 @@ const {
   financialYear, formatInvoiceNo, round2,
 } = require('../utils/invoiceTotals');
 const { renderInvoiceHtml } = require('../utils/invoiceHtml');
+// One list of the fields a shop is read with, shared with the shops route so
+// a field added there cannot go missing from the printed invoice.
+const { SHOP_FIELDS } = require('./shops');
 const { today, daysAgo, yesterday } = require('../utils/date');
 
 const router = express.Router();
@@ -512,7 +515,7 @@ router.get('/:id/print', async (req, res) => {
     }
 
     const [shop, config] = await Promise.all([
-      Shop.findById(invoice.shopId).select('name location phone gstin'),
+      Shop.findById(invoice.shopId).select(SHOP_FIELDS),
       ShopConfig.findOne({ shopId: invoice.shopId }),
     ]);
 
@@ -530,7 +533,9 @@ router.get('/:id/print', async (req, res) => {
         "default-src 'none'",
         `script-src 'nonce-${cspNonce}'`,
         "style-src 'unsafe-inline'",
-        "img-src 'self' data:",
+        // The shop's signature is hosted on Cloudinary, like every other
+        // picture the app uploads. Nothing else off-site is allowed.
+        "img-src 'self' data: https://res.cloudinary.com",
         "base-uri 'none'",
         "form-action 'none'",
         "frame-ancestors 'none'",

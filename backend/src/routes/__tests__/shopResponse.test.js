@@ -14,11 +14,17 @@ const shop = {
   location: { latitude: 25.4358, longitude: 81.8463, address: 'Prayagraj' },
   phone: '93898 73798',
   gstin: '09AHWPJ3260C2Z7',
+  signatureUrl: 'https://res.cloudinary.com/chaisto/image/upload/sig.png',
 };
 
 describe('shopResponse', () => {
   it('reports the phone number', () => {
     expect(shopResponse(shop).phone).toBe('93898 73798');
+  });
+
+  it('reports the signature the invoice prints', () => {
+    expect(shopResponse(shop).signatureUrl)
+      .toBe('https://res.cloudinary.com/chaisto/image/upload/sig.png');
   });
 
   it('reports the GSTIN', () => {
@@ -28,7 +34,7 @@ describe('shopResponse', () => {
   it('reports every field the edit screen fills itself from', () => {
     // the screen reads all of these back after a save
     expect(Object.keys(shopResponse(shop)).sort()).toEqual(
-      ['address', 'gstin', 'id', 'latitude', 'longitude', 'name', 'phone'],
+      ['address', 'gstin', 'id', 'latitude', 'longitude', 'name', 'phone', 'signatureUrl'],
     );
   });
 
@@ -43,6 +49,7 @@ describe('shopResponse', () => {
     const bare = shopResponse({ _id: 'x', name: 'New Shop', location: {} });
     expect(bare.phone).toBe('');
     expect(bare.gstin).toBe('');
+    expect(bare.signatureUrl).toBe('');
   });
 
   it('survives a shop with no location at all', () => {
@@ -57,5 +64,6 @@ describe('shopResponse', () => {
     expect(selected).toContain('gstin');
     expect(selected).toContain('name');
     expect(selected).toContain('location');
+    expect(selected).toContain('signatureUrl');
   });
 });

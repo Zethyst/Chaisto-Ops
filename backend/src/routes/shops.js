@@ -25,11 +25,12 @@ function shopResponse(shop) {
     longitude: shop.location?.longitude,
     phone: shop.phone || '',
     gstin: shop.gstin || '',
+    signatureUrl: shop.signatureUrl || '',
   };
 }
 
 /** What `find()` has to ask for, so `shopResponse` has it to report. */
-const SHOP_FIELDS = 'name location phone gstin';
+const SHOP_FIELDS = 'name location phone gstin signatureUrl';
 
 // GET /v1/shops — list active shops
 router.get('/', authenticate, async (req, res) => {
@@ -45,7 +46,7 @@ router.get('/', authenticate, async (req, res) => {
 // POST /v1/shops — create a shop
 router.post('/', authenticate, async (req, res) => {
   try {
-    const { name, latitude, longitude, address, phone, gstin } = req.body;
+    const { name, latitude, longitude, address, phone, gstin, signatureUrl } = req.body;
     if (!name || latitude == null || longitude == null) {
       return res.status(400).json({ error: 'name, latitude, and longitude are required' });
     }
@@ -54,6 +55,7 @@ router.post('/', authenticate, async (req, res) => {
       location: { latitude: Number(latitude), longitude: Number(longitude), address },
       phone,
       gstin,
+      signatureUrl,
     });
     res.status(201).json(shopResponse(shop));
   } catch (err) {
@@ -64,12 +66,14 @@ router.post('/', authenticate, async (req, res) => {
 // PATCH /v1/shops/:id — update shop location/name
 router.patch('/:id', authenticate, async (req, res) => {
   try {
-    const { name, latitude, longitude, address, phone, gstin, isActive } = req.body;
+    const { name, latitude, longitude, address, phone, gstin, signatureUrl, isActive } = req.body;
     const updates = {};
     if (name) updates.name = name;
     if (isActive != null) updates.isActive = isActive;
     if (phone != null) updates.phone = phone;
     if (gstin != null) updates.gstin = gstin;
+    // '' is how the screen clears a signature, so null is the only no-op.
+    if (signatureUrl != null) updates.signatureUrl = signatureUrl;
     if (latitude != null || longitude != null || address != null) {
       const shop = await Shop.findById(req.params.id);
       if (!shop) return res.status(404).json({ error: 'Shop not found' });
