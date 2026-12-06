@@ -426,34 +426,19 @@ export default function CounterSaleScreen({ navigation, route }: any) {
           </TouchableOpacity>
           <TouchableOpacity
             style={s.secondaryBtn}
-            onPress={async () => {
-              haptics.light();
-              setSending(true);
-              try {
-                const sent = await invoiceService.sendOnWhatsApp(saved, user?.shopName);
-                haptics.success();
-                if (!sent.attached) {
-                  // Say so rather than let the shop believe a file went out.
-                  showAlert({
-                    title: 'Sent as a link',
-                    message: 'The bill could not be turned into a PDF on this phone, so the link went instead.',
-                  });
-                }
-              } finally {
-                setSending(false);
-              }
-            }}
-          >
-            <Text style={s.secondaryBtnText}>{t('sendOnWhatsapp')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={s.secondaryBtn}
             disabled={sending}
             onPress={async () => {
               haptics.light();
               setSending(true);
               try {
-                await invoiceService.share(saved, user?.shopName);
+                const sent = await invoiceService.share(saved, user?.shopName);
+                if (!sent.attached) {
+                  // Say so rather than let the counter believe a file went out.
+                  showAlert({
+                    title: 'Sent as a link',
+                    message: 'The bill could not be turned into a PDF on this phone, so the link went instead.',
+                  });
+                }
               } finally {
                 setSending(false);
               }

@@ -1,5 +1,5 @@
-import { Linking, Platform, Share } from 'react-native';
-import RNShare, { Social } from 'react-native-share';
+import { Linking, Share } from 'react-native';
+import RNShare from 'react-native-share';
 import { createApiClient } from './apiClient';
 import { buildInvoicePdf, pdfFileName } from './invoicePdf';
 import {
@@ -9,9 +9,13 @@ import {
 
 const api = createApiClient();
 
-/** What a send actually managed: which app it went to, and with the file or without. */
+/**
+ * What a send actually managed: the bill as a file, or only as a link.
+ *
+ * Which app it went to is not reported, because the share sheet does not say
+ * — and the counter can see for itself which one it picked.
+ */
 export interface SendOutcome {
-  via: 'whatsapp' | 'shared';
   attached: boolean;
 }
 
@@ -37,8 +41,9 @@ function billMessage(invoice: Invoice, shopName?: string): string {
 /**
  * Backing out of the share sheet is not a failure.
  *
- * `failOnCancel: false` covers `open`, but `shareSingle` rejects regardless, and
- * a dismissal retried as a link send would put the bill out twice.
+ * `failOnCancel: false` is supposed to cover this, but the native side does
+ * not honour it on every path, and a dismissal mistaken for a failure would
+ * fall back to the link and put the same bill out twice.
  */
 function wasDismissed(err: any): boolean {
   const message = String(err?.message || err || '');
@@ -182,77 +187,15 @@ export const invoiceService = {
         filename: pdfFileName(invoice),
         failOnCancel: false,
       });
-      return { via: 'shared', attached: true };
+      return { attached: true };
     } catch (err) {
-      if (wasDismissed(err)) return { via: 'shared', attached: true };
+      if (wasDismissed(err)) return { attached: true };
       // The PDF is the better bill, not the only one. A phone that cannot
       // reach the page or cannot write the file still has to get the bill out.
       console.warn('[invoice] PDF share failed, sending the link', err);
       await Share.share({ title: `Invoice ${invoice.invoiceNo}`, message });
-      return { via: 'shared', attached: false };
+      return { attached: false };
     }
-  },
-
-  /**
-   * Sends the bill on WhatsApp, straight to the customer's own number.
-   *
-   * The share sheet means picking the app, then hunting for the contact, every
-   * time — while a bill already carries the number it should go to. A `wa.me`
-   * link skips both. The number is normalised to an Indian mobile because that
-   * is what the counter types: ten digits, or the same with 0, +91 or 91 in
-   * front, all of which WhatsApp needs as `91XXXXXXXXXX`.
-   *
-   * Falls back to the share sheet when WhatsApp is not installed or the number
-   * is not usable, so the bill still goes out.
-   */
-  async sendOnWhatsApp(invoice: Invoice, shopName?: string): Promise<SendOutcome> {
-    const message = billMessage(invoice, shopName);
-    const to = whatsappNumber(invoice.customer?.phone);
-
-    // Attaching the PDF and choosing the recipient are not both possible on
-    // iOS: a file leaves the app through UIDocumentInteractionController, which
-    // always opens WhatsApp's own contact picker and takes no number. Android
-    // can do both, so it does, and iOS trades the shortcut for the file —
-    // WhatsApp still opens, with the bill attached and the contact to pick.
-    let pdf: string | null = null;
-    try {
-      pdf = await buildInvoicePdf(invoice);
-    } catch (err) {
-      console.warn('[invoice] could not build the PDF, sending the link', err);
-    }
-
-    if (pdf) {
-      try {
-        await RNShare.shareSingle({
-          social: Social.Whatsapp,
-          title: `Invoice ${invoice.invoiceNo}`,
-          message,
-          url: pdf,
-          type: 'application/pdf',
-          filename: pdfFileName(invoice),
-          // Read by the native side on Android to address the chat directly;
-          // it is not in the published types, and iOS ignores it for a file.
-          ...(Platform.OS === 'android' && to ? { whatsAppNumber: to } : {}),
-        } as any);
-        return { via: 'whatsapp', attached: true };
-      } catch (err) {
-        if (wasDismissed(err)) return { via: 'whatsapp', attached: true };
-        // WhatsApp is not installed, or refused the file. Fall through.
-        console.warn('[invoice] WhatsApp would not take the PDF', err);
-      }
-    }
-
-    if (to) {
-      const url = `whatsapp://send?phone=${to}&text=${encodeURIComponent(message)}`;
-      try {
-        await Linking.openURL(url);
-        return { via: 'whatsapp', attached: false };
-      } catch {
-        // not installed, or the number is not on WhatsApp — fall through
-      }
-    }
-    await Share.share({ title: `Invoice ${invoice.invoiceNo}`, message });
-    return { via: 'shared', attached: false };
   },
 
   /** A reminder about what is owed, for the customer ledger. */
